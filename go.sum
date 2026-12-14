@@ -2,8 +2,6 @@ github.com/ZhijieGears/gearkit/go v0.7.0 h1:tA6T3thOI0HADjzCEy5iSwsOsmHg6dj/eE2H
 github.com/ZhijieGears/gearkit/go v0.7.0/go.mod h1:pldg4kGbHPkltzV32JULMi1YGYeqK9+NvZDFJU4oC5c=
 github.com/ZhijieGears/lexical v0.2.1 h1:LgGXojtoYbhoXYA1goppyX4WyHNMk2MbyBV5hoQtWjI=
 github.com/ZhijieGears/lexical v0.2.1/go.mod h1:R7PojCfbUxYiAIf79A7hmcjQs8mWXUJX86W7qjL1jOs=
-github.com/blevesearch/snowballstem v0.9.0 h1:lMQ189YspGP6sXvZQ4WZ+MLawfV8wOmPoD/iWeNXm8s=
-github.com/blevesearch/snowballstem v0.9.0/go.mod h1:PivSj3JMc8WuaFkTSRDW2SlrulNWPl4ABg1tC/hlgLs=
 github.com/cespare/xxhash/v2 v2.3.0 h1:UL815xU9SqsFlibzuggzjXhog7bL6oX9BbNZnL2UFvs=
 github.com/cespare/xxhash/v2 v2.3.0/go.mod h1:VGX0DQ3Q6kWi7AoAeZDth3/j3BFtOZR5XLFGgcrjCOs=
 github.com/clipperhouse/uax29/v2 v2.7.0 h1:+gs4oBZ2gPfVrKPthwbMzWZDaAFPGYK72F0NJv2v7Vk=

@@ -140,12 +140,8 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 	if err != nil {
 		return nil, err
 	}
-	german := slices.ContainsFunc(languages, func(l string) bool { return speak(l).base == "de" })
 	for i, t := range v.tokens {
 		w := word{terms: v.of(i), required: q.Match.Value == gen.TextQueryMatchAll, pair: t.pairs, single: t.alone && t.script != scriptSEA}
-		if t.script == "Latn" && german {
-			w.terms = append(w.terms, a.umlauts(t)...)
-		}
 		if t.alone {
 			w.prefixes = w.terms
 		}
@@ -207,23 +203,7 @@ func (a *analyzer) phrases(ctx context.Context, list, languages []string) ([]phr
 	return out, nil
 }
 
-// The two ways to write a German umlaut without one (https://en.wikipedia.org/wiki/Umlaut_(diacritic)): the words of the documents have lost theirs to the
-// second.
-func (a *analyzer) umlauts(t token) []string {
-	lower := a.fold.String(t.text)
-	var out []string
-	for _, other := range []string{
-		strings.NewReplacer("ä", "ae", "ö", "oe", "ü", "ue").Replace(lower),
-		strings.NewReplacer("ae", "ä", "oe", "ö", "ue", "ü").Replace(lower),
-	} {
-		if other != lower {
-			out = append(out, unaccent(stem("de", other)))
-		}
-	}
-	return out
-}
-
-// The English stemmer of Snowball 2.0 makes run of running, which does not begin with runni.
+// The English stemmer of Snowball 3.2.1 makes run of running, which does not begin with runni.
 func beginnings(s string) []string {
 	var out []string
 	r := []rune(s)

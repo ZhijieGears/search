@@ -16,7 +16,7 @@ import (
 
 // AnalysisVersion is written into every index; a change of the terms this file makes from a text raises it, and
 // indexes built before say outdated (contract/openapi.yaml, Index).
-const AnalysisVersion = 1
+const AnalysisVersion = 2
 
 type Lexical interface {
 	Simplify(ctx context.Context, texts []string) ([]string, error)
