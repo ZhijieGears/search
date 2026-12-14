@@ -1,0 +1,44 @@
+# go run ./relevance <dir> <lang> <lang> 自己写 in bench/, 2026-12-14, PostgreSQL 18 with pgvector 1.0.0 (dbtest container), MIRACL with hard negatives (mteb/MIRACLRetrievalHardNegatives).
+# before-snowball: main dfaf6d9 (snowballstem v0.9.0, Snowball 2.0); snowball: 861be5e (Snowball 3.2.1). Runs are deterministic: the same code gives the same numbers.
+# The last Hindi run is 9133841, after Devanagari words were given their script; in 861be5e they got no stem.
+# Other programs were running, so the times show only the order of size.
+
+### de before-snowball
+de: 71277 documents, 305 queries with judgements
+自己写	nDCG@10 0.1757	R@100 0.6543	(not a measurement: loaded in 15 s, query median 35.0 ms, 95% 44.3 ms)
+### de snowball
+de: 71277 documents, 305 queries with judgements
+自己写	nDCG@10 0.1758	R@100 0.6576	(not a measurement: loaded in 13 s, query median 34.6 ms, 95% 46.1 ms)
+### fr before-snowball
+fr: 75357 documents, 343 queries with judgements
+自己写	nDCG@10 0.1460	R@100 0.7155	(not a measurement: loaded in 12 s, query median 37.5 ms, 95% 46.8 ms)
+### fr snowball
+fr: 75357 documents, 343 queries with judgements
+自己写	nDCG@10 0.1451	R@100 0.7145	(not a measurement: loaded in 12 s, query median 37.5 ms, 95% 47.7 ms)
+### en before-snowball
+en: 178768 documents, 799 queries with judgements
+自己写	nDCG@10 0.2946	R@100 0.8576	(not a measurement: loaded in 40 s, query median 60.3 ms, 95% 93.2 ms)
+### en snowball
+en: 178768 documents, 799 queries with judgements
+自己写	nDCG@10 0.2939	R@100 0.8570	(not a measurement: loaded in 44 s, query median 61.0 ms, 95% 94.1 ms)
+### fa before-snowball
+fa: 133596 documents, 632 queries with judgements
+自己写	nDCG@10 0.2653	R@100 0.7203	(not a measurement: loaded in 34 s, query median 54.9 ms, 95% 76.4 ms)
+### fa snowball
+fa: 133596 documents, 632 queries with judgements
+自己写	nDCG@10 0.2712	R@100 0.7482	(not a measurement: loaded in 34 s, query median 55.4 ms, 95% 79.9 ms)
+### hi before-snowball
+hi: 63066 documents, 350 queries with judgements
+自己写	nDCG@10 0.3774	R@100 0.8194	(not a measurement: loaded in 18 s, query median 38.3 ms, 95% 52.6 ms)
+### hi snowball
+hi: 63066 documents, 350 queries with judgements
+自己写	nDCG@10 0.3774	R@100 0.8194	(not a measurement: loaded in 18 s, query median 38.3 ms, 95% 51.5 ms)
+### id before-snowball
+id: 168173 documents, 960 queries with judgements
+自己写	nDCG@10 0.3364	R@100 0.8307	(not a measurement: loaded in 37 s, query median 43.7 ms, 95% 66.3 ms)
+### id snowball
+id: 168173 documents, 960 queries with judgements
+自己写	nDCG@10 0.3536	R@100 0.8422	(not a measurement: loaded in 34 s, query median 68.4 ms, 95% 107.7 ms)
+### hi snowball (after the script fix)
+hi: 63066 documents, 350 queries with judgements
+自己写	nDCG@10 0.4092	R@100 0.8505	(not a measurement: loaded in 18 s, query median 39.0 ms, 95% 52.0 ms)
