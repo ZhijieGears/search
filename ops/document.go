@@ -4,7 +4,6 @@ import (
 	"cmp"
 	"context"
 	"crypto/sha256"
-	"maps"
 	"slices"
 	"strings"
 	"unicode/utf8"
@@ -25,15 +24,10 @@ type row struct {
 	numbers     []*string
 	refs        []string
 	terms       []string
-	postings    []posting
+	words       []string
 	completions []completion
 	vector      []float32
-}
-
-type posting struct {
-	term  string
-	field int16
-	tf    int32
+	hasVector   bool
 }
 
 type completion struct {
@@ -144,7 +138,7 @@ func (g *generation) row(ctx context.Context, a *analyzer, d *gen.Document) (*ro
 	fields := len(g.settings.TextFields)
 	r := &row{
 		key: string(d.Key), source: source, digest: digest[:], texts: d.Texts,
-		lens: make([]int32, fields), terms: make([]string, fields), refs: texts(d.References), tags: []string{},
+		lens: make([]int32, fields), terms: make([]string, fields), refs: texts(d.References), tags: []string{}, words: []string{},
 		numbers: make([]*string, len(g.settings.FilterFields)),
 	}
 	if r.refs == nil {
@@ -172,21 +166,30 @@ func (g *generation) row(ctx context.Context, a *analyzer, d *gen.Document) (*ro
 		if !ok {
 			continue
 		}
-		terms, err := a.terms(ctx, tokens(t.Text), string(d.Language.Value))
+		ts := tokens(t.Text)
+		terms, err := a.terms(ctx, ts, string(d.Language.Value))
 		if err != nil {
 			return nil, err
 		}
-		counts := map[string]int32{}
-		for _, term := range terms {
-			counts[term]++
+		occurrences := map[string]int32{}
+		for k, term := range terms {
+			occurrences[term]++
+			if c, ok := character(ts[k], term); ok && c != term {
+				occurrences[c]++
+			}
 		}
-		for _, term := range slices.Sorted(maps.Keys(counts)) {
-			r.postings = append(r.postings, posting{term, int16(i + 1), counts[term]})
-		}
+		r.words = lexemes(r.words, i, occurrences)
 		r.lens[i], r.terms[i] = int32(len(terms)), inOrder(terms)
 	}
+	size := 0
+	for _, w := range r.words {
+		size += len(w)
+	}
+	if size > maxLexemes {
+		return nil, invalid("%q has too many different words for one document; split it into parts", d.Key)
+	}
 	if v, ok := d.Vector.Get(); ok && g.settings.Vector.Set && g.settings.Vector.Value.Model == v.Model {
-		r.vector = v.Values
+		r.vector, r.hasVector = v.Values, true
 	}
 	return r, nil
 }

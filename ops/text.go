@@ -21,7 +21,7 @@ const (
 )
 
 // textQuery is the common part of the statements a text search is made of. The table expression r holds the
-// documents found with their scores; used tells for which words only the others were found.
+// documents found with their scores.
 type textQuery struct {
 	*query
 	g      *generation
@@ -30,7 +30,7 @@ type textQuery struct {
 	with   []string
 }
 
-func (s *Store) textQuery(ctx context.Context, g *generation, t *gen.TextQuery, f *gen.Filter) (*textQuery, error) {
+func (s *Store) textQuery(ctx context.Context, tx pgx.Tx, g *generation, t *gen.TextQuery, f *gen.Filter) (*textQuery, error) {
 	q := &textQuery{query: &query{}, g: g}
 	where, err := q.where(f, &g.settings)
 	if err != nil {
@@ -58,8 +58,55 @@ func (s *Store) textQuery(ctx context.Context, g *generation, t *gen.TextQuery, 
 		q.fields = append(q.fields, i)
 		weights[i] = w.Weight.Or(1)
 	}
+	if err := q.settle(ctx, tx, f); err != nil {
+		return nil, err
+	}
 	q.build(where, weights)
 	return q, nil
+}
+
+// settle decides for each word that has other terms whether they count: only when no document let through has the
+// word itself, and then those that one has.
+func (q *textQuery) settle(ctx context.Context, tx pgx.Tx, f *gen.Filter) error {
+	var ask lookups
+	var others []string
+	for i, w := range q.parsed.words {
+		if len(w.others) == 0 {
+			continue
+		}
+		ask.ask(i, oneOf(w.terms, w.prefixes, q.fields), 0)
+		others = append(others, "")
+		for _, t := range w.others {
+			ask.ask(i, oneOf([]string{t}, nil, q.fields), 0)
+			others = append(others, t)
+		}
+	}
+	if others == nil {
+		return nil
+	}
+	p := &query{}
+	where, err := p.where(f, &q.g.settings)
+	if err != nil {
+		return err
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT x.w, x.other FROM unnest(%s::int[], %s::text[], %s::text[]) WITH ORDINALITY x (w, q, other, n)
+		WHERE EXISTS (SELECT FROM doc_%d d WHERE d.words @@ x.q::tsquery AND %s) ORDER BY x.n`, p.arg(ask.w), p.arg(ask.q), p.arg(others), q.g.id, where), p.args...)
+	if err != nil {
+		return err
+	}
+	var i int32
+	var other string
+	_, err = pgx.ForEachRow(rows, []any{&i, &other}, func() error {
+		w := &q.parsed.words[i]
+		switch {
+		case other == "":
+			w.others = nil
+		case w.others != nil:
+			w.instead = append(w.instead, other)
+		}
+		return nil
+	})
+	return err
 }
 
 func (q *textQuery) cte(name, format string, args ...any) {
@@ -68,62 +115,49 @@ func (q *textQuery) cte(name, format string, args ...any) {
 
 func (q *textQuery) build(where string, weights []float64) {
 	id := q.g.id
-	fields := make([]int16, len(q.fields))
 	lens := make([]string, len(q.fields))
 	for i, f := range q.fields {
-		fields[i] = int16(f + 1)
 		lens[i] = fmt.Sprintf("d.lens[%d] * %s::float8", f+1, q.arg(weights[f]))
 	}
-	of, weight := q.arg(fields)+"::smallint[]", q.arg(weights)+"::float8[]"
 	q.cte("v", "SELECT d.id, %s AS len FROM doc_%d d WHERE %s", strings.Join(lens, " + "), id, where)
 	q.cte("s", "SELECT count(*)::float8 AS n, avg(len) AS len FROM v WHERE len > 0")
 
-	var terms, froms, tos, others []string
-	var termOf, rangeOf, otherOf []int32
+	var asked lookups
+	var any []string
 	required := 0
 	for i, w := range q.parsed.words {
 		if w.required {
 			required++
 		}
-		for _, t := range w.terms {
-			if !slices.ContainsFunc(w.prefixes, func(p string) bool { return strings.HasPrefix(t, p) }) {
-				terms, termOf = append(terms, t), append(termOf, int32(i))
-			}
+		if len(w.instead) > 0 {
+			w.terms, w.prefixes = w.instead, nil
 		}
-		for k, p := range w.prefixes {
-			if !slices.ContainsFunc(w.prefixes[:k], func(o string) bool { return strings.HasPrefix(p, o) }) {
-				froms, tos, rangeOf = append(froms, p), append(tos, after(p)), append(rangeOf, int32(i))
-			}
+		if len(w.prefixes)+len(w.instead) > 0 {
+			asked.any(i, w.terms, w.prefixes, q.fields, weights)
+		} else {
+			asked.count(i, w.terms, q.fields, weights, "")
 		}
-		for _, t := range w.others {
-			others, otherOf = append(others, t), append(otherOf, int32(i))
-		}
+		any = append(any, oneOf(w.terms, w.prefixes, q.fields))
 	}
-	const found = `SELECT x.w, p.doc, v.len, sum(p.tf * (%s)[p.field]) AS tf FROM %s JOIN posting_%d p ON %s JOIN v ON v.id = p.doc WHERE p.field = ANY(%s)%s GROUP BY 1, 2, 3`
-	at := `p.term = x.term`
-	parts := []string{fmt.Sprintf(found, weight, "unnest("+q.arg(termOf)+"::int[], "+q.arg(terms)+"::text[]) x (w, term)", id, at, of, "")}
-	if len(froms) > 0 {
-		parts = append(parts, fmt.Sprintf(found, weight, "unnest("+q.arg(rangeOf)+"::int[], "+q.arg(froms)+"::text[], "+q.arg(tos)+"::text[]) x (w, a, z)", id,
-			"p.term >= x.a AND p.term < x.z", of, ""))
+	// Each question is put by itself, OFFSET 0 sees to that, and only then are the documents let through taken from
+	// the answers: what the planner knows of the column says nothing about one word. v decides who is seen.
+	found := func(l *lookups) string {
+		return fmt.Sprintf(`SELECT x.w, p.id AS doc, x.add FROM unnest(%s::int[], %s::text[], %s::float8[]) x (w, q, add)
+			CROSS JOIN LATERAL (SELECT d.id FROM doc_%d d WHERE d.words @@ x.q::tsquery OFFSET 0) p`, q.arg(l.w), q.arg(l.q), q.arg(l.add), id)
 	}
-	q.cte("m0", "SELECT w, doc, len, sum(tf) AS tf FROM (%s) y GROUP BY 1, 2, 3", strings.Join(parts, " UNION ALL "))
-	m := "SELECT *, false AS other FROM m0"
-	if len(others) > 0 {
-		m += " UNION ALL " + fmt.Sprintf(strings.Replace(found, "AS tf FROM", "AS tf, true FROM", 1), weight, "unnest("+q.arg(otherOf)+"::int[], "+q.arg(others)+"::text[]) x (w, term)", id, at, of,
-			" AND x.w NOT IN (SELECT w FROM m0)")
-	}
-	q.cte("m", "%s", m)
-	q.cte("i", "SELECT m.w, bool_or(m.other) AS other, ln(1 + (s.n - count(*) + 0.5) / (count(*) + 0.5)) AS idf FROM m, s GROUP BY m.w, s.n")
+	q.cte("t", "%s", found(&asked))
+	q.cte("m", "SELECT t.w, t.doc, v.len, sum(t.add) AS tf FROM t JOIN v ON v.id = t.doc GROUP BY 1, 2, 3")
+	q.cte("i", "SELECT m.w, %s AS idf FROM m, s GROUP BY m.w, s.n", inverse("s.n", "count(*)"))
 
 	var narrow []string
 	for k, p := range q.parsed.phrases {
 		name := fmt.Sprintf("p%d", k)
-		q.phrase(name, p, of)
+		q.phrase(name, p)
 		narrow = append(narrow, "m.doc IN (SELECT doc FROM "+name+")")
 	}
 	for k, p := range q.parsed.exclude {
 		name := fmt.Sprintf("x%d", k)
-		q.phrase(name, p, of)
+		q.phrase(name, p)
 		narrow = append(narrow, "m.doc NOT IN (SELECT doc FROM "+name+")")
 	}
 	if narrow == nil {
@@ -139,32 +173,48 @@ func (q *textQuery) build(where string, weights []float64) {
 		}
 		having = fmt.Sprintf(" HAVING count(*) FILTER (WHERE m.w = ANY(%s::int[])) = %d", q.arg(list), required)
 	}
+	points := "SELECT m.doc, m.w, i.idf * " + saturated("m") + " AS score FROM m JOIN i USING (w) CROSS JOIN s"
+	if len(q.parsed.characters) > 0 {
+		var single lookups
+		for i, c := range q.parsed.characters {
+			single.count(i, c, q.fields, weights, " & ("+strings.Join(any, " | ")+")")
+		}
+		q.cte("u", "%s", found(&single))
+		q.cte("f", "SELECT doc, len FROM m GROUP BY 1, 2")
+		q.cte("c", "SELECT u.w, u.doc, f.len, sum(u.add) AS tf FROM u JOIN f ON f.doc = u.doc GROUP BY 1, 2, 3")
+		q.cte("e", "SELECT w, %s AS idf FROM c GROUP BY w", inverse("(SELECT count(*)::float8 FROM f)", "count(*)"))
+		points += " UNION ALL SELECT c.doc, NULL, e.idf * " + saturated("c") + " FROM c JOIN e USING (w) CROSS JOIN s"
+	}
 	// The order of the sum is free, and with it the last bits of the score; documents that are alike must not be told
 	// apart by them.
-	q.cte("r", `SELECT m.doc, floor(sum(i.idf * m.tf * %v / (m.tf + %v * (%v + %v * m.len / s.len))) * 1e6 + 0.5) / 1e6 AS score
-		FROM m JOIN i USING (w) CROSS JOIN s WHERE %s GROUP BY m.doc%s`, k1+1, k1, 1-b, b, strings.Join(narrow, " AND "), having)
+	q.cte("r", "SELECT m.doc, floor(sum(m.score) * 1e6 + 0.5) / 1e6 AS score FROM (%s) m WHERE %s GROUP BY m.doc%s", points, strings.Join(narrow, " AND "), having)
+}
+
+func inverse(all, with string) string {
+	return fmt.Sprintf("ln(1 + (%s - %s + 0.5) / (%s + 0.5))", all, with, with)
+}
+
+func saturated(of string) string {
+	return fmt.Sprintf("%v * %s.tf / (%s.tf + %v * (%v + %v * %s.len / s.len))", k1+1, of, of, k1, 1-b, b, of)
 }
 
 // phrase finds the documents that have every term of one of its ways, and looks the run of them up in their text.
-func (q *textQuery) phrase(name string, p phrase, of string) {
+func (q *textQuery) phrase(name string, p phrase) {
 	parts := make([]string, len(p.ways))
 	for i, way := range p.ways {
-		run, whole := inOrder(way), way
-		last := way[len(way)-1]
+		run := inOrder(way)
 		if p.open {
-			run, whole = strings.TrimSuffix(run, " "), way[:len(way)-1]
+			run = strings.TrimSuffix(run, " ")
 		}
 		hits := make([]string, len(q.fields))
 		for k, f := range q.fields {
-			hits[k] = fmt.Sprintf("strpos(b.terms[%d], %s) > 0", f+1, q.arg(run))
+			every := make([]string, len(way))
+			for n, t := range way {
+				every[n] = quoted(lexeme(f, t, 0))
+			}
+			hits[k] = fmt.Sprintf("(d.words @@ %s::text::tsquery AND strpos(b.terms[%d], %s) > 0)", q.arg(strings.Join(every, " & ")), f+1, q.arg(run))
 		}
-		distinct := slices.Compact(slices.Sorted(slices.Values(whole)))
-		have := fmt.Sprintf("SELECT p.doc FROM posting_%d p WHERE p.field = ANY(%s) AND p.term = ANY(%s::text[]) GROUP BY p.doc HAVING count(DISTINCT p.term) = %d",
-			q.g.id, of, q.arg(distinct), len(distinct))
-		if len(whole) == 0 {
-			have = fmt.Sprintf("SELECT p.doc FROM posting_%d p WHERE p.field = ANY(%s) AND p.term >= %s AND p.term < %s", q.g.id, of, q.arg(last), q.arg(after(last)))
-		}
-		parts[i] = fmt.Sprintf("SELECT b.doc FROM body_%d b WHERE b.doc IN (%s) AND (%s)", q.g.id, have, strings.Join(hits, " OR "))
+		parts[i] = fmt.Sprintf("SELECT d.id AS doc FROM doc_%d d JOIN body_%d b ON b.doc = d.id WHERE %s", q.g.id, q.g.id, strings.Join(hits, " OR "))
 	}
 	q.cte(name, "%s", strings.Join(parts, " UNION ALL "))
 }
@@ -179,8 +229,6 @@ type textResult struct {
 	total  int64
 	hits   []textHit
 	facets []gen.Facet
-	// others are the words that were found only through their other terms.
-	others []int32
 }
 
 func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facets []gen.FacetRequest) (*textResult, error) {
@@ -192,8 +240,7 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 		return out, nil
 	}
 	parts := []string{
-		"SELECT -2, count(*)::bigint, ''::text COLLATE \"C\", 0::float8 FROM r",
-		"SELECT -1, w, '', 0 FROM i WHERE other",
+		"SELECT -1, count(*)::bigint, ''::text COLLATE \"C\", 0::float8 FROM r",
 	}
 	if limit > 0 {
 		parts = append(parts, fmt.Sprintf(`(SELECT 0, d.id, d.key, t.score FROM (SELECT * FROM r ORDER BY score DESC FETCH FIRST (%s) ROWS WITH TIES) t
@@ -218,10 +265,8 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 	var score float64
 	_, err = pgx.ForEachRow(rows, []any{&part, &n, &text, &score}, func() error {
 		switch part {
-		case -2:
-			out.total = n
 		case -1:
-			out.others = append(out.others, int32(n))
+			out.total = n
 		case 0:
 			out.hits = append(out.hits, textHit{n, gen.Key(text), score})
 		default:
@@ -243,7 +288,7 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 func (s *Store) SearchText(ctx context.Context, req *gen.SearchTextRequest) (*gen.TextHits, error) {
 	out := &gen.TextHits{}
 	err := s.read(ctx, req.Index, func(tx pgx.Tx, g *generation) error {
-		q, err := s.textQuery(ctx, g, &req.Query, &req.Filter)
+		q, err := s.textQuery(ctx, tx, g, &req.Query, &req.Filter)
 		if err != nil {
 			return err
 		}
@@ -257,7 +302,7 @@ func (s *Store) SearchText(ctx context.Context, req *gen.SearchTextRequest) (*ge
 			out.Hits[i] = gen.TextHit{Key: h.key, Score: h.score}
 			ids[i] = h.doc
 		}
-		marks, err := s.marker(g, q, r, req.Highlight)
+		marks, err := s.marker(g, q, req.Highlight)
 		if err != nil {
 			return err
 		}

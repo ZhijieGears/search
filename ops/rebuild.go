@@ -3,6 +3,8 @@ package ops
 import (
 	"context"
 	"fmt"
+	"maps"
+	"slices"
 
 	"github.com/jackc/pgx/v5"
 
@@ -132,6 +134,13 @@ func (s *Store) copySome(ctx context.Context, index gen.Name, limit int) (copied
 				fresh = append(fresh, r)
 			}
 		}
+		withVector, err := vectorsToCopy(ctx, tx, gs, keys)
+		if err != nil {
+			return err
+		}
+		for _, r := range fresh {
+			r.hasVector = withVector[r.key]
+		}
 		made, err := gs[1].insert(ctx, tx, fresh)
 		if err != nil {
 			return err
@@ -146,6 +155,9 @@ func (s *Store) copySome(ctx context.Context, index gen.Name, limit int) (copied
 			return err
 		}
 		if err := copyVectors(ctx, tx, gs, made); err != nil {
+			return err
+		}
+		if err := gs[1].flush(ctx, tx); err != nil {
 			return err
 		}
 		out.copied = int64(len(made))
@@ -174,25 +186,34 @@ func (s *Store) sources(ctx context.Context, gs []*generation, limit int) ([]sou
 	return out, err
 }
 
-func copyVectors(ctx context.Context, tx pgx.Tx, gs []*generation, made map[string]int64) error {
+func sameVectors(gs []*generation) bool {
 	a, b := gs[0].settings.Vector, gs[1].settings.Vector
-	if !a.Set || !b.Set || a.Value.Model != b.Value.Model || a.Value.Dimensions != b.Value.Dimensions {
+	return a.Set && b.Set && a.Value.Model == b.Value.Model && a.Value.Dimensions == b.Value.Dimensions
+}
+
+func vectorsToCopy(ctx context.Context, tx pgx.Tx, gs []*generation, keys []string) (map[string]bool, error) {
+	out := map[string]bool{}
+	if !sameVectors(gs) {
+		return out, nil
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf("SELECT key FROM doc_%d WHERE key = ANY($1) AND has_vector", gs[0].id), keys)
+	if err != nil {
+		return nil, err
+	}
+	have, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	for _, k := range have {
+		out[k] = true
+	}
+	return out, err
+}
+
+func copyVectors(ctx context.Context, tx pgx.Tx, gs []*generation, made map[string]int64) error {
+	if !sameVectors(gs) {
 		return nil
 	}
-	ids := make([]int64, 0, len(made))
-	for _, id := range made {
-		ids = append(ids, id)
-	}
-	rows, err := tx.Query(ctx, fmt.Sprintf(`INSERT INTO vector_%d (doc, embedding) SELECT n.id, v.embedding::%s FROM doc_%d n JOIN doc_%d d ON d.key = n.key JOIN vector_%d v ON v.doc = d.id
-		WHERE n.id = ANY($1) RETURNING doc`, gs[1].id, vectorType(b.Value), gs[1].id, gs[0].id, gs[0].id), ids)
-	if err != nil {
-		return err
-	}
-	have, err := pgx.CollectRows(rows, pgx.RowTo[int64])
-	if err != nil {
-		return err
-	}
-	_, err = tx.Exec(ctx, fmt.Sprintf("UPDATE doc_%d SET has_vector = true WHERE id = ANY($1)", gs[1].id), have)
+	ids := slices.Collect(maps.Values(made))
+	_, err := tx.Exec(ctx, fmt.Sprintf(`INSERT INTO vector_%d (doc, embedding) SELECT n.id, v.embedding::%s FROM doc_%d n JOIN doc_%d d ON d.key = n.key JOIN vector_%d v ON v.doc = d.id
+		WHERE n.id = ANY($1)`, gs[1].id, vectorType(gs[1].settings.Vector.Value), gs[1].id, gs[0].id, gs[0].id), ids)
 	return err
 }
 

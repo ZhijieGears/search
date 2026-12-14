@@ -15,6 +15,7 @@ type marker struct {
 	analyzer *analyzer
 	fields   []gen.Name
 	terms    map[string]int
+	single   map[string]int
 	prefixes []string
 	owner    []int
 	phrases  []phrase
@@ -22,11 +23,11 @@ type marker struct {
 	excerpts int
 }
 
-func (s *Store) marker(g *generation, q *textQuery, r *textResult, h gen.OptHighlight) (*marker, error) {
+func (s *Store) marker(g *generation, q *textQuery, h gen.OptHighlight) (*marker, error) {
 	if !h.Set {
 		return nil, nil
 	}
-	m := &marker{analyzer: g.analyzer(s.lexical), terms: map[string]int{}, phrases: q.parsed.phrases, length: h.Value.Length.Or(200), excerpts: h.Value.Excerpts.Or(1)}
+	m := &marker{analyzer: g.analyzer(s.lexical), terms: map[string]int{}, single: map[string]int{}, phrases: q.parsed.phrases, length: h.Value.Length.Or(200), excerpts: h.Value.Excerpts.Or(1)}
 	for _, f := range h.Value.Fields {
 		i, ok := textField(&g.settings, f)
 		if !ok || !slices.Contains(q.fields, i) {
@@ -43,17 +44,20 @@ func (s *Store) marker(g *generation, q *textQuery, r *textResult, h gen.OptHigh
 		if w.phraseOnly {
 			continue
 		}
-		list := w.terms
-		if slices.Contains(r.others, int32(i)) {
-			list = w.others
-		} else {
+		list, to := w.terms, m.terms
+		switch {
+		case len(w.instead) > 0:
+			list = w.instead
+		case w.single:
+			to = m.single
+		default:
 			for _, p := range w.prefixes {
 				m.prefixes, m.owner = append(m.prefixes, p), append(m.owner, i)
 			}
 		}
 		for _, t := range list {
-			if _, ok := m.terms[t]; !ok {
-				m.terms[t] = i
+			if _, ok := to[t]; !ok {
+				to[t] = i
 			}
 		}
 	}
@@ -92,8 +96,12 @@ func (m *marker) find(ts []token, terms []string) []found {
 			word, ok = m.owner[k], strings.HasPrefix(terms[i], m.prefixes[k])
 		}
 		if ok {
+			out = append(out, found{t.start, t.end, word})
+		}
+		c, _ := character(t, terms[i])
+		if word, ok := m.single[c]; ok {
 			end := t.end
-			if t.pairs && !t.alone && m.single(terms[i]) {
+			if !t.alone {
 				end = ts[i+1].start
 			}
 			out = append(out, found{t.start, end, word})
@@ -115,19 +123,6 @@ func (m *marker) find(ts []token, terms []string) []found {
 	}
 	slices.SortFunc(out, func(a, b found) int { return cmp.Or(cmp.Compare(a.start, b.start), cmp.Compare(a.end, b.end)) })
 	return out
-}
-
-// single says that the pair was found by its first character alone.
-func (m *marker) single(term string) bool {
-	if _, ok := m.terms[term]; ok {
-		return false
-	}
-	for _, p := range m.prefixes {
-		if strings.HasPrefix(term, p) && p != term {
-			return true
-		}
-	}
-	return false
 }
 
 func same(terms, way []string, open bool) bool {

@@ -20,6 +20,8 @@ type field struct {
 	name  string
 	text  string
 	terms []term
+	// pairs says that each term begins with the character at its place.
+	pairs bool
 }
 
 func compose(name string, pieces []piece) field {
@@ -38,7 +40,7 @@ func compose(name string, pieces []piece) field {
 
 // pairs is a text in a script without spaces: each two neighbours of a run, and the last one alone.
 func pairs(name, text string, simple map[rune]rune) field {
-	f := field{name: name, text: text}
+	f := field{name: name, text: text, pairs: true}
 	r := []rune(text)
 	apart := func(i int) bool { return i >= len(r) || strings.ContainsRune("，。 、！", r[i]) }
 	for i := range r {
@@ -169,9 +171,14 @@ func not(c condition) condition {
 type asked struct {
 	terms, prefixes, others []string
 	phraseOnly              bool
+	// single is one character, which every pair beginning with it has.
+	single bool
 }
 
 func (a asked) is(t string, others bool) bool {
+	if a.single {
+		return strings.HasPrefix(t, a.terms[0])
+	}
 	if others {
 		return slices.Contains(a.others, t)
 	}
@@ -180,6 +187,7 @@ func (a asked) is(t string, others bool) bool {
 
 type search struct {
 	words           []asked
+	characters      [][]string
 	phrases         [][]string
 	exclude         [][]string
 	every           bool
@@ -197,6 +205,17 @@ type search struct {
 type scored struct {
 	doc   *document
 	score float64
+}
+
+// steps are the counts of a word in a field that the contract tells apart.
+func steps(n int) float64 {
+	last := 0
+	for _, c := range []int{1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, 32, 64, 128} {
+		if n >= c {
+			last = c
+		}
+	}
+	return float64(last)
 }
 
 func rounded(x, unit float64) float64 { return math.Round(x*unit) / unit }
@@ -232,9 +251,16 @@ func text(docs []*document, s *search) []scored {
 			}
 			for _, d := range visible {
 				for _, f := range s.fields {
-					for _, t := range d.field(f).terms {
-						if w.is(t.name, others) {
+					// Each way to write a word is counted for itself; a beginning or a word with a typo counts once.
+					if others || w.prefixes != nil {
+						if slices.ContainsFunc(d.field(f).terms, func(t term) bool { return w.is(t.name, others) }) {
 							counts[d] += weight(f)
+						}
+						continue
+					}
+					for _, way := range w.terms {
+						if k := occurrences(d.field(f), func(t string) bool { return t == way || (w.single && strings.HasPrefix(t, way)) }); k > 0 {
+							counts[d] += weight(f) * steps(k)
 						}
 					}
 				}
@@ -244,6 +270,22 @@ func text(docs []*document, s *search) []scored {
 		for d, tf := range counts {
 			score[d] += rare * tf * 2.2 / (tf + 1.2*(0.25+0.75*length[d]/mean))
 			matched[d]++
+		}
+	}
+	for _, c := range s.characters {
+		counts := map[*document]float64{}
+		for d := range matched {
+			for _, f := range s.fields {
+				for _, way := range c {
+					if k := occurrences(d.field(f), func(t string) bool { return strings.HasPrefix(t, way) }); k > 0 && d.field(f).pairs {
+						counts[d] += weight(f) * steps(k)
+					}
+				}
+			}
+		}
+		rare := math.Log(1 + (float64(len(matched)-len(counts))+0.5)/(float64(len(counts))+0.5))
+		for d, tf := range counts {
+			score[d] += rare * tf * 2.2 / (tf + 1.2*(0.25+0.75*length[d]/mean))
 		}
 	}
 	var out []scored
@@ -259,6 +301,16 @@ func text(docs []*document, s *search) []scored {
 	}
 	slices.SortFunc(out, func(a, b scored) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.doc.key, b.doc.key)) })
 	return out
+}
+
+func occurrences(f *field, is func(string) bool) int {
+	n := 0
+	for _, t := range f.terms {
+		if is(t.name) {
+			n++
+		}
+	}
+	return n
 }
 
 // runs finds a phrase: its terms one after the other in one field.
@@ -300,7 +352,11 @@ func (s *search) marks(docs []*document, d *document) []object {
 		for _, t := range f.terms {
 			for i, w := range s.words {
 				if !w.phraseOnly && w.is(t.name, others[i]) {
-					cover(t.start, t.end)
+					if w.single {
+						cover(t.start, t.start+1)
+					} else {
+						cover(t.start, t.end)
+					}
 				}
 			}
 		}

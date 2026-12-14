@@ -115,13 +115,22 @@ func unspaced(s *suite) {
 		}
 		return out
 	}
-	add("zh: part of a word", object{"text": "共和"}, search{words: pair("共和")})
-	add("zh: traditional finds simplified", object{"text": "銀行"}, search{words: pair("银行|銀行")})
-	add("zh: simplified finds traditional", object{"text": "中华"}, search{words: pair("中华")})
-	add("zh: every pair", object{"text": "人民银行", "match": "all"}, search{words: pair("人民", "民银", "银行"), every: true})
+	single := func(list ...string) [][]string {
+		var out [][]string
+		for _, c := range list {
+			out = append(out, strings.Split(c, "|"))
+		}
+		return out
+	}
+	add("zh: one character", object{"text": "茶"}, search{words: []asked{{terms: []string{"茶"}, single: true}}})
+	add("zh: one character among others", object{"text": "和 银行"}, search{words: append([]asked{{terms: []string{"和"}, single: true}}, pair("银行")...), characters: single("银", "行")})
+	add("zh: part of a word", object{"text": "共和"}, search{words: pair("共和"), characters: single("共", "和")})
+	add("zh: traditional finds simplified", object{"text": "銀行"}, search{words: pair("银行|銀行"), characters: single("银|銀", "行")})
+	add("zh: simplified finds traditional", object{"text": "中华"}, search{words: pair("中华"), characters: single("中", "华")})
+	add("zh: every pair", object{"text": "人民银行", "match": "all"}, search{words: pair("人民", "民银", "银行"), characters: single("人", "民", "银", "行"), every: true})
 	add("zh: a phrase is the same run of characters", object{"text": "", "phrases": []string{"人民银行"}}, search{
 		words: []asked{{terms: []string{"人民"}, phraseOnly: true}, {terms: []string{"民银"}, phraseOnly: true}, {terms: []string{"银行"}, phraseOnly: true}}, phrases: [][]string{{"人民", "民银", "银行"}},
 	})
-	add("ko: a word without its particle", object{"text": "학교"}, search{words: pair("학교")})
-	add("ja: part of a word", object{"text": "東京"}, search{words: pair("東京|东京")})
+	add("ko: a word without its particle", object{"text": "학교"}, search{words: pair("학교"), characters: single("학", "교")})
+	add("ja: part of a word", object{"text": "東京"}, search{words: pair("東京|东京"), characters: single("東|东", "京")})
 }

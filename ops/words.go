@@ -17,7 +17,11 @@ type word struct {
 	terms    []string
 	prefixes []string
 	others   []string
+	// instead are those of the others that visible documents have, once settle has found that none has the word.
+	instead  []string
 	required bool
+	// single is a character that stands alone in the query; a document has it wherever a pair begins with it.
+	single bool
 	// phraseOnly words are in a phrase and nowhere else in the query; alone they are no match.
 	phraseOnly bool
 }
@@ -30,9 +34,11 @@ type phrase struct {
 }
 
 type parsed struct {
-	words   []word
-	phrases []phrase
-	exclude []phrase
+	words []word
+	// characters are those of the pairs among the words, each in every way to write it.
+	characters [][]string
+	phrases    []phrase
+	exclude    []phrase
 }
 
 type variants struct {
@@ -75,6 +81,26 @@ func (v *variants) of(i int) []string {
 	return out
 }
 
+// characters leaves out a run of one character, which is a word of the query by itself.
+func (v *variants) characters() [][]string {
+	var out [][]string
+	for i, t := range v.tokens {
+		if !t.pairs || (t.alone && (i == 0 || !v.tokens[i-1].pairs || v.tokens[i-1].alone)) {
+			continue
+		}
+		var ways []string
+		for _, l := range v.byLanguage {
+			if c, _ := character(t, l[i]); !slices.Contains(ways, c) {
+				ways = append(ways, c)
+			}
+		}
+		if len(out) < maxWords && !slices.ContainsFunc(out, func(o []string) bool { return slices.Equal(o, ways) }) {
+			out = append(out, ways)
+		}
+	}
+	return out
+}
+
 func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error) {
 	languages := texts(q.Languages)
 	if languages == nil {
@@ -99,21 +125,24 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 			out.words = append(out.words, w)
 		}
 	}
-	v, err := a.variants(ctx, withoutEnds(tokens(q.Text), 0), languages)
+	ts := tokens(q.Text)
+	whole, err := a.variants(ctx, ts, languages)
+	if err != nil {
+		return nil, err
+	}
+	out.characters = whole.characters()
+	v, err := a.variants(ctx, withoutEnds(ts, 0), languages)
 	if err != nil {
 		return nil, err
 	}
 	for i, t := range v.tokens {
-		w := word{terms: v.of(i), required: q.Match.Value == gen.TextQueryMatchAll}
+		w := word{terms: v.of(i), required: q.Match.Value == gen.TextQueryMatchAll, single: t.alone}
 		if t.script == "Latn" && slices.Contains(languages, "de") {
 			w.terms = append(w.terms, a.umlauts(t)...)
 		}
-		if i == len(v.tokens)-1 && q.Prefix.Value {
+		if i == len(v.tokens)-1 && q.Prefix.Value && !t.pairs {
 			w.prefixes = append(w.prefixes, cut(a.plain(t.text), 255))
 			w.others = append(w.others, beginnings(a.plain(t.text))...)
-		} else if t.alone {
-			// One character is found at the beginning of the pairs it is in, and alone at the end of a run.
-			w.prefixes = append(w.prefixes, w.terms...)
 		}
 		if q.Typos.Value && !t.pairs {
 			for _, near := range misspelt(a.plain(t.text)) {
@@ -136,11 +165,7 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 			return nil, err
 		}
 		for i := range v.tokens {
-			w := word{terms: v.of(i), phraseOnly: true}
-			if v.tokens[i].alone {
-				w.prefixes = w.terms
-			}
-			add(w)
+			add(word{terms: v.of(i), phraseOnly: true, single: v.tokens[i].alone})
 		}
 	}
 	out.exclude, err = a.phrases(ctx, q.Exclude, languages)

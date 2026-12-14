@@ -18,7 +18,7 @@ CREATE TABLE generation (
 );
 CREATE UNIQUE INDEX generation_state ON generation (index_id, state) WHERE state <> 'retired';
 
--- The running Gear may only read and write rows, so the tables of a generation are made and dropped by two functions
+-- The running Gear may only read and write rows, so the tables of a generation are made, kept and dropped by functions
 -- with the rights of their owner. They take numbers and a fixed word, never a name. Nobody but the Gear's role may
 -- use the schema, so nobody else can call them.
 
@@ -30,8 +30,10 @@ DECLARE
     class text := CASE distance WHEN 'cosine' THEN 'cosine' WHEN 'inner_product' THEN 'ip' WHEN 'l2' THEN 'l2' END;
     graph boolean := dimensions <= CASE WHEN half THEN 4000 ELSE 2000 END;
 BEGIN
-    -- lens: the number of terms in each text field. tags: the values of the keyword fields, <field>:<value>, and
-    -- <field> alone for a field that has any. numbers: the values of the number and time fields.
+    -- lens: the number of terms in each text field. words: the terms of all text fields, <field><term>, and
+    -- <field><term><mark> for each count the term reaches in the field (ops/lexemes.go). tags: the values of the keyword
+    -- fields, <field>:<value>, and <field> alone for a field that has any. numbers: the values of the number and time
+    -- fields.
     EXECUTE format('CREATE TABLE doc_%s (
         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
         key text COLLATE "C" NOT NULL UNIQUE,
@@ -39,21 +41,17 @@ BEGIN
         put_at timestamptz NOT NULL DEFAULT now(),
         has_vector boolean NOT NULL DEFAULT false,
         lens int[] NOT NULL,
+        words tsvector NOT NULL,
         tags text[] COLLATE "C" NOT NULL,
         numbers numeric[] NOT NULL,
-        refs text[] COLLATE "C" NOT NULL)', g);
-    EXECUTE format('CREATE INDEX ON doc_%s (key) WHERE NOT has_vector', g);
+        refs text[] COLLATE "C" NOT NULL) WITH (toast_tuple_target = 128, fillfactor = 90)', g);
+    -- New words wait in a list that flush_words empties: four times faster than one by one for 1000 documents.
+    EXECUTE format('CREATE INDEX words_%s ON doc_%s USING gin (words) WITH (fastupdate = on)', g, g);
     EXECUTE format('CREATE INDEX ON doc_%s USING gin (tags) WITH (fastupdate = off)', g);
     EXECUTE format('CREATE INDEX ON doc_%s USING gin (refs) WITH (fastupdate = off)', g);
     -- source: the document as it was put, without its vector. terms: the terms of each text field in order, one
     -- space before and after each.
     EXECUTE format('CREATE TABLE body_%s (doc bigint PRIMARY KEY, source jsonb NOT NULL, terms text[] NOT NULL)', g);
-    EXECUTE format('CREATE TABLE posting_%s (
-        term text COLLATE "C" NOT NULL,
-        doc bigint NOT NULL,
-        field smallint NOT NULL,
-        tf int NOT NULL,
-        PRIMARY KEY (term, doc, field) INCLUDE (tf))', g);
     EXECUTE format('CREATE TABLE completion_%s (
         key text COLLATE "C" NOT NULL,
         doc bigint NOT NULL,
@@ -71,11 +69,23 @@ END
 $$;
 -- +goose StatementEnd
 
+-- Every search reads the list of new words from end to end for each word it looks up, so a writer empties it before it
+-- commits.
+
+-- +goose StatementBegin
+CREATE FUNCTION flush_words(g bigint) RETURNS void
+LANGUAGE plpgsql SECURITY DEFINER SET search_path = gear_search, public, pg_temp AS $$
+BEGIN
+    PERFORM gin_clean_pending_list(format('words_%s', g)::regclass);
+END
+$$;
+-- +goose StatementEnd
+
 -- +goose StatementBegin
 CREATE FUNCTION drop_generation(g bigint) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = gear_search, public, pg_temp AS $$
 BEGIN
-    EXECUTE format('DROP TABLE IF EXISTS doc_%s, body_%s, posting_%s, completion_%s, vector_%s', g, g, g, g, g);
+    EXECUTE format('DROP TABLE IF EXISTS doc_%s, body_%s, completion_%s, vector_%s', g, g, g, g);
 END
 $$;
 -- +goose StatementEnd

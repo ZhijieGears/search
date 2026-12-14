@@ -29,10 +29,11 @@ type Syllable struct{ Char, Reading string }
 
 // token is a word, or in a script that writes no spaces a pair of neighbouring characters; the last character of a
 // run of them is a token alone besides. start and end are code points of the text, text is its compatibility form
-// (UAX #15, NFKC).
+// (UAX #15, NFKC), and first the number of code points its first character has there.
 type token struct {
 	start, end   int
 	text         string
+	first        int
 	pairs, alone bool
 	script       string
 }
@@ -103,11 +104,11 @@ func paired(out []token, run string, at int, script string) []token {
 		at = end
 	}
 	for i, u := range units {
-		alone := i+1 == len(units)
+		alone, first := i+1 == len(units), utf8.RuneCountInString(u.text)
 		if !alone {
 			u.end, u.text = units[i+1].end, u.text+units[i+1].text
 		}
-		out = append(out, token{start: u.start, end: u.end, text: u.text, pairs: true, alone: alone, script: script})
+		out = append(out, token{start: u.start, end: u.end, text: u.text, first: first, pairs: true, alone: alone, script: script})
 	}
 	return out
 }
@@ -299,6 +300,15 @@ func (a *analyzer) terms(ctx context.Context, ts []token, lang string) ([]string
 		}
 	}
 	return out, a.simplify(ctx, out, chinese)
+}
+
+// character gives the term of the character a pair begins with, or of the one that stands alone.
+func character(t token, term string) (string, bool) {
+	if !t.pairs {
+		return "", false
+	}
+	r := []rune(term)
+	return string(r[:min(t.first, len(r))]), true
 }
 
 // Documents mix both ways to write Chinese, so terms are stored in the simplified one. Characters are converted one

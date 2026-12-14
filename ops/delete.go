@@ -52,7 +52,7 @@ func (g *generation) remove(ctx context.Context, tx pgx.Tx, keys, refs []string)
 		return 0, err
 	}
 	for some := range slices.Chunk(ids, 1000) {
-		if err := g.clear(ctx, tx, some, nil); err != nil {
+		if _, err := g.clear(ctx, tx, some); err != nil {
 			return 0, err
 		}
 		if err := g.dropVectors(ctx, tx, some); err != nil {

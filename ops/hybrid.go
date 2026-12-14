@@ -23,7 +23,7 @@ func (s *Store) SearchHybrid(ctx context.Context, req *gen.SearchHybridRequest) 
 	out := &gen.HybridHits{}
 	err := s.read(ctx, req.Index, func(tx pgx.Tx, g *generation) error {
 		depth := req.Candidates.Or(100)
-		q, err := s.textQuery(ctx, g, &req.Query, &req.Filter)
+		q, err := s.textQuery(ctx, tx, g, &req.Query, &req.Filter)
 		if err != nil {
 			return err
 		}
@@ -43,7 +43,7 @@ func (s *Store) SearchHybrid(ctx context.Context, req *gen.SearchHybridRequest) 
 		for i, f := range all {
 			ids[i] = f.doc
 		}
-		marks, err := s.marker(g, q, words, req.Highlight)
+		marks, err := s.marker(g, q, req.Highlight)
 		if err != nil {
 			return err
 		}

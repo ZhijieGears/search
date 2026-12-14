@@ -323,6 +323,8 @@ func (s *Deleted) SetDeleted(val int64) {
 	s.Deleted = val
 }
 
+// A document whose different words take more than 1 MB together is refused (over 300,000 characters of
+// Chinese or several million of English); long documents are found better in parts anyway.
 // Ref: #/components/schemas/Document
 type Document struct {
 	Key        Key         `json:"key"`
