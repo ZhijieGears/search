@@ -28,7 +28,7 @@ type vectorHit struct {
 }
 
 // nearest gives the nearest documents, and whether it compared with all of them.
-func (g *generation) nearest(ctx context.Context, tx pgx.Tx, v gen.Vector, f *gen.Filter, limit int, exact bool) ([]vectorHit, bool, error) {
+func (s *Store) nearest(ctx context.Context, tx pgx.Tx, g *generation, v gen.Vector, f *gen.Filter, limit int, exact bool) ([]vectorHit, bool, error) {
 	if err := checkVector("the query", v.Model, v.Values, []*generation{g}); err != nil {
 		return nil, false, err
 	}
@@ -40,7 +40,7 @@ func (g *generation) nearest(ctx context.Context, tx pgx.Tx, v gen.Vector, f *ge
 			return nil, false, err
 		}
 		var many bool
-		err = tx.QueryRow(ctx, fmt.Sprintf("SELECT count(*) > %d FROM (SELECT FROM doc_%d d WHERE d.has_vector AND %s LIMIT %d) x", exactUpTo, g.id, where, exactUpTo+1), q.args...).Scan(&many)
+		err = tx.QueryRow(ctx, fmt.Sprintf("SELECT count(*) > %d FROM (SELECT FROM doc_%d d WHERE d.has_vector AND %s LIMIT %d) x", s.ExactUpTo, g.id, where, s.ExactUpTo+1), q.args...).Scan(&many)
 		if err != nil {
 			return nil, false, err
 		}
@@ -134,7 +134,7 @@ func set(ctx context.Context, tx pgx.Tx, settings map[string]string) error {
 func (s *Store) SearchVectors(ctx context.Context, req *gen.SearchVectorsRequest) (*gen.VectorHits, error) {
 	out := &gen.VectorHits{}
 	err := s.read(ctx, req.Index, func(tx pgx.Tx, g *generation) error {
-		hits, exact, err := g.nearest(ctx, tx, req.Vector, &req.Filter, req.Limit.Or(10), req.Exact.Value)
+		hits, exact, err := s.nearest(ctx, tx, g, req.Vector, &req.Filter, req.Limit.Or(10), req.Exact.Value)
 		if err != nil {
 			return err
 		}

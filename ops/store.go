@@ -16,9 +16,12 @@ import (
 type Store struct {
 	pool    *pgxpool.Pool
 	lexical Lexical
+	// ExactUpTo is how many documents a filter may let through for a vector search to compare with each of them;
+	// the tests walk the graph with fewer.
+	ExactUpTo int
 }
 
-func NewStore(pool *pgxpool.Pool, lexical Lexical) *Store { return &Store{pool, lexical} }
+func NewStore(pool *pgxpool.Pool, lexical Lexical) *Store { return &Store{pool, lexical, exactUpTo} }
 
 // generation is one build of an index (migrations/00001_indexes.sql).
 type generation struct {

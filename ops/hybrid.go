@@ -31,7 +31,7 @@ func (s *Store) SearchHybrid(ctx context.Context, req *gen.SearchHybridRequest) 
 		if err != nil {
 			return err
 		}
-		near, exact, err := g.nearest(ctx, tx, req.Vector, &req.Filter, depth, false)
+		near, exact, err := s.nearest(ctx, tx, g, req.Vector, &req.Filter, depth, false)
 		if err != nil {
 			return err
 		}
