@@ -139,6 +139,10 @@ func scriptOf(word string) (string, bool) {
 				return "Hebr", true
 			case unicode.Is(unicode.Tamil, r):
 				return "Taml", true
+			case unicode.Is(unicode.Devanagari, r):
+				return "Deva", true
+			case unicode.Is(unicode.Armenian, r):
+				return "Armn", true
 			}
 			return "", true
 		}
