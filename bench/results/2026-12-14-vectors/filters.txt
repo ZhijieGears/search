@@ -168,3 +168,4 @@ made, 64 latent dims 2048 the nearest 0 hidden: {200: 1.0, 1000: 1.0, 4000: 1.0}
 made, 64 latent dims 2048 the nearest 2000 hidden: {200: 0.24, 1000: 0.705, 4000: 0.993}
 made, 200 latent dims 2048 the nearest 0 hidden: {200: 1.0, 1000: 1.0, 4000: 1.0}
 made, 200 latent dims 2048 the nearest 2000 hidden: {200: 0.16, 1000: 0.473, 4000: 0.882}
+# The rule taken in the end differs from "look first" above: 2 x limit nearest, at least 100; only when fewer than the limit pass, the share that passes is set against the least share the filter lets through of all (more than exactUpTo of the vectors in pg_class.reltuples), so that no count over all documents is needed. Counting the filter over a million narrow rows took 78 ms, more than the walk. behavior_test.go (TestApproximateSearchUnderFilters) holds the recall of this rule, the hidden cases included.

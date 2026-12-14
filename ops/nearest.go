@@ -17,7 +17,7 @@ import (
 const exactUpTo = 20_000
 
 const (
-	minSearch = 400
+	minSearch = 100
 	// The most hnsw.ef_search takes (pgvector 1.0.0).
 	maxSearch = 1000
 )
@@ -45,7 +45,7 @@ func (s *Store) nearest(ctx context.Context, tx pgx.Tx, g *generation, v gen.Vec
 			return nil, false, err
 		}
 		if many {
-			hits, err := g.graph(ctx, tx, v, f, limit)
+			hits, err := g.graph(ctx, tx, v, f, limit, s.ExactUpTo+1)
 			if err != nil || len(hits) == limit {
 				return hits, false, err
 			}
@@ -116,9 +116,10 @@ func (g *generation) compare(ctx context.Context, tx pgx.Tx, v gen.Vector, f *ge
 
 // The graph is good at the nearest documents, not at what lies behind a crowd of them: where the filter hides those the
 // question is about, going on past them found 6 of the 10 nearest (bench/results/2026-12-14-vectors/filters.txt). So the
-// nearest are read whether they pass or not, and how many do tells which case it is. None are returned, rather than fewer
-// than the limit, when they have to be compared one by one.
-func (g *generation) graph(ctx context.Context, tx pgx.Tx, v gen.Vector, f *gen.Filter, limit int) ([]vectorHit, error) {
+// nearest are read whether they pass or not. When enough pass, they are the answer. When fewer pass than the filter
+// lets through of all documents at the least (passing of them, more than exactUpTo), by half, the filter hides that
+// part, and none are returned, so that all are compared one by one.
+func (g *generation) graph(ctx context.Context, tx pgx.Tx, v gen.Vector, f *gen.Filter, limit, passing int) ([]vectorHit, error) {
 	first := min(max(2*limit, minSearch), maxSearch)
 	err := set(ctx, tx, plans("off"), [][2]string{{"hnsw.iterative_scan", "off"}, {"hnsw.max_scan_tuples", fmt.Sprint(maxScan)}, {"hnsw.ef_search", fmt.Sprint(first)}})
 	if err != nil {
@@ -145,15 +146,14 @@ func (g *generation) graph(ctx context.Context, tx pgx.Tx, v gen.Vector, f *gen.
 	if err != nil {
 		return nil, err
 	}
-	if len(hits) < min(3*limit, seen/2) {
-		against, err := g.against(ctx, tx, f, len(hits), seen)
-		if err != nil || against {
+	if len(hits) < limit {
+		var all float64
+		err = tx.QueryRow(ctx, fmt.Sprintf("SELECT CASE WHEN reltuples >= 0 THEN reltuples ELSE (SELECT count(*) FROM vector_%d) END FROM pg_class WHERE oid = 'vector_%d'::regclass", g.id, g.id)).Scan(&all)
+		if err != nil || 2*float64(len(hits))*all < float64(seen*passing) {
 			return nil, errors.Join(err, set(ctx, tx, plans("on")))
 		}
-		if len(hits) < limit {
-			if hits, err = g.walk(ctx, tx, v, f, limit); err != nil {
-				return nil, err
-			}
+		if hits, err = g.walk(ctx, tx, v, f, limit); err != nil {
+			return nil, err
 		}
 	}
 	slices.SortFunc(hits, func(a, b vectorHit) int {
@@ -166,21 +166,6 @@ func plans(v string) [][2]string {
 	return [][2]string{{"enable_seqscan", v}, {"enable_bitmapscan", v}, {"enable_sort", v}, {"enable_hashjoin", v}, {"enable_mergejoin", v}}
 }
 
-// against says whether the filter lets through less than half as many of the nearest documents as of all.
-func (g *generation) against(ctx context.Context, tx pgx.Tx, f *gen.Filter, passed, seen int) (against bool, err error) {
-	if err = set(ctx, tx, plans("on")); err != nil {
-		return false, err
-	}
-	q := &query{}
-	where, err := q.where(f, &g.settings)
-	if err != nil {
-		return false, err
-	}
-	err = tx.QueryRow(ctx, fmt.Sprintf("SELECT %s * 2 * count(*) < %s * count(*) FILTER (WHERE %s) FROM doc_%d d WHERE d.has_vector",
-		q.arg(passed)+"::bigint", q.arg(seen)+"::bigint", where, g.id), q.args...).Scan(&against)
-	return against, err
-}
-
 // The most documents a walk looks at before the rest is compared one by one.
 const maxScan = 200_000
 
@@ -188,7 +173,8 @@ const maxScan = 200_000
 // passed (pgvector 1.0.0, iterative index scans). The order is a little loose, so it reads more than asked for. A
 // statement has to be planned as that walk, whatever the planner expects of the filter.
 func (g *generation) walk(ctx context.Context, tx pgx.Tx, v gen.Vector, f *gen.Filter, limit int) ([]vectorHit, error) {
-	if err := set(ctx, tx, plans("off"), [][2]string{{"hnsw.iterative_scan", "relaxed_order"}}); err != nil {
+	read := min(2*limit, limit+maxSearch)
+	if err := set(ctx, tx, [][2]string{{"hnsw.iterative_scan", "relaxed_order"}, {"hnsw.ef_search", fmt.Sprint(min(max(read, minSearch), maxSearch))}}); err != nil {
 		return nil, err
 	}
 	q, where, distance, err := g.nearestQuery(v, f)
@@ -196,7 +182,7 @@ func (g *generation) walk(ctx context.Context, tx pgx.Tx, v gen.Vector, f *gen.F
 		return nil, err
 	}
 	return collectHits(ctx, tx, fmt.Sprintf(`SELECT d.id, d.key, %s AS distance FROM vector_%d v JOIN doc_%d d ON d.id = v.doc WHERE %s ORDER BY distance LIMIT %s`,
-		distance, g.id, g.id, where, q.arg(min(2*limit, limit+maxSearch))), q.args)
+		distance, g.id, g.id, where, q.arg(read)), q.args)
 }
 
 func set(ctx context.Context, tx pgx.Tx, settings ...[][2]string) error {

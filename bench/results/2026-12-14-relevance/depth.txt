@@ -1,0 +1,24 @@
+# How many of the first documents found get the single characters and the common words added, 400 against 1000; the program of bench/relevance built with each (not a measurement of time: the machine was not quiet)
+## 1000
+de: 71277 documents, 305 queries with judgements
+自己写	nDCG@10 0.1746	R@100 0.6569	(not a measurement: loaded in 18 s, query median 56.5 ms, 95% 101.6 ms)
+ko: 43293 documents, 213 queries with judgements
+自己写	nDCG@10 0.4352	R@100 0.8377	(not a measurement: loaded in 16 s, query median 63.0 ms, 95% 114.5 ms)
+cz: 84560 documents, 2227 queries with judgements
+自己写	nDCG@10 0.8837	R@100 0.9825	(not a measurement: loaded in 36 s, query median 58.3 ms, 95% 101.3 ms)
+zh: 81309 documents, 393 queries with judgements
+自己写	nDCG@10 0.2314	R@100 0.7588	(not a measurement: loaded in 29 s, query median 66.2 ms, 95% 117.8 ms)
+cj: 61145 documents, 2221 queries with judgements
+自己写	nDCG@10 0.9116	R@100 0.9779	(not a measurement: loaded in 41 s, query median 103.4 ms, 95% 208.2 ms)
+en: 178768 documents, 799 queries with judgements
+自己写	nDCG@10 0.2989	R@100 0.8611	(not a measurement: loaded in 42 s, query median 112.5 ms, 95% 166.9 ms)
+th: 116649 documents, 733 queries with judgements
+自己写	nDCG@10 0.4621	R@100 0.8870	(not a measurement: loaded in 102 s, query median 433.2 ms, 95% 889.2 ms)
+## 400
+400 de 自己写	nDCG@10 0.1757	R@100 0.6543	(not a measurement: loaded in 14 s, query median 35.1 ms, 95% 46.0 ms)
+400 ko 自己写	nDCG@10 0.4361	R@100 0.8461	(not a measurement: loaded in 16 s, query median 39.2 ms, 95% 67.8 ms)
+400 en 自己写	nDCG@10 0.2946	R@100 0.8576	(not a measurement: loaded in 42 s, query median 58.4 ms, 95% 92.7 ms)
+400 cz 自己写	nDCG@10 0.8854	R@100 0.9834	(not a measurement: loaded in 30 s, query median 36.9 ms, 95% 66.0 ms)
+400 zh 自己写	nDCG@10 0.2275	R@100 0.7556	(not a measurement: loaded in 28 s, query median 38.0 ms, 95% 72.5 ms)
+400 th 自己写	nDCG@10 0.4607	R@100 0.8836	(not a measurement: loaded in 103 s, query median 342.7 ms, 95% 681.1 ms)
+400 cj 自己写	nDCG@10 0.9125	R@100 0.9775	(not a measurement: loaded in 34 s, query median 73.3 ms, 95% 159.0 ms)
