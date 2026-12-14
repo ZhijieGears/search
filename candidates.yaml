@@ -1,0 +1,7 @@
+# The record of launchpad gears/README.md section 2.3, in the fields of devkit's README (candidates.yaml).
+lang: go
+functions:
+  "多语言全文检索：按语言分词、高亮、分面": []
+  "向量近邻检索": []
+  "全文加向量的混合检索": []
+  "自动补全与联想": []
