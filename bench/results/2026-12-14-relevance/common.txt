@@ -18,3 +18,5 @@ en	nDCG@10 0.2961	R@100 0.8463	(not a measurement: loaded in 40 s, query median 
 de	nDCG@10 0.1747	R@100 0.6585	(not a measurement: loaded in 12 s, query median 52.9 ms, 95% 64.7 ms)
 ko	nDCG@10 0.4240	R@100 0.8186	(not a measurement: loaded in 17 s, query median 42.7 ms, 95% 67.9 ms)
 en	nDCG@10 0.2986	R@100 0.8611	(not a measurement: loaded in 39 s, query median 114.6 ms, 95% 176.6 ms)
+## the rule chosen (words 1 in 25, pairs 1 in 5, beside a word that finds 100): see relevance.txt. Thai pairs at 1 in 25 instead of 1 in 5:
+th	nDCG@10 0.4589	R@100 0.8634	(not a measurement: loaded in 105 s, query median 165.0 ms, 95% 313.9 ms)
