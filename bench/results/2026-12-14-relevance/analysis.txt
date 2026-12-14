@@ -1,0 +1,67 @@
+# How the text is cut (scripts/words.go.txt): BM25 in memory, k1 1.2, b 0.75. cz is CMRC 2018 in the Chinese of MIRACL, cj JSQuAD in 60,000 documents of its Japanese. The stems of English, German and Finnish here are those of Snowball 3.2.1; the Gear uses Snowball 2.0 (snowballstem v0.9.0).
+ja	ja                     nDCG@10 0.3259 R@100 0.8098  Mtokens 18.1
+ja	bi                     nDCG@10 0.2755 R@100 0.8137  Mtokens 29.9
+ja	bi+uni                 nDCG@10 0.3247 R@100 0.8505  Mtokens 61.6
+ja	ja+bi                  nDCG@10 0.3067 R@100 0.8230  Mtokens 47.0
+th	bi                     nDCG@10 0.4703 R@100 0.8900  Mtokens 38.1
+th	tri                    nDCG@10 0.4397 R@100 0.8716  Mtokens 36.0
+th	quad                   nDCG@10 0.3983 R@100 0.8364  Mtokens 34.1
+th	bitri                  nDCG@10 0.4607 R@100 0.8864  Mtokens 73.6
+th	word                   nDCG@10 0.2081 R@100 0.4879  Mtokens 3.0
+de	stem=false fold=false  nDCG@10 0.1423 R@100 0.6266  Mtokens 5.2
+de	stem=false fold=true   nDCG@10 0.1428 R@100 0.6239  Mtokens 5.2
+de	stem=true fold=false   nDCG@10 0.1708 R@100 0.6449  Mtokens 5.2
+de	stem=true fold=true    nDCG@10 0.1717 R@100 0.6465  Mtokens 5.2
+en	stem=false fold=false  nDCG@10 0.2733 R@100 0.8115  Mtokens 15.5
+en	stem=false fold=true   nDCG@10 0.2738 R@100 0.8118  Mtokens 15.5
+en	stem=true fold=false   nDCG@10 0.3009 R@100 0.8534  Mtokens 15.5
+en	stem=true fold=true    nDCG@10 0.3012 R@100 0.8528  Mtokens 15.5
+fi	stem=false fold=false  nDCG@10 0.4288 R@100 0.7872  Mtokens 10.6
+fi	stem=false fold=true   nDCG@10 0.4284 R@100 0.7902  Mtokens 10.6
+fi	stem=true fold=false   nDCG@10 0.4786 R@100 0.8792  Mtokens 10.6
+fi	stem=true fold=true    nDCG@10 0.4796 R@100 0.8812  Mtokens 10.6
+cz	zh                     nDCG@10 0.8592 R@100 0.9645  Mtokens 6.2
+cz	bi                     nDCG@10 0.8581 R@100 0.9749  Mtokens 9.9
+cz	uni                    nDCG@10 0.8014 R@100 0.9600  Mtokens 11.2
+cz	bi+uni                 nDCG@10 0.8738 R@100 0.9780  Mtokens 20.7
+cz	zh+bi                  nDCG@10 0.8797 R@100 0.9816  Mtokens 15.7
+cz	zh+uni                 nDCG@10 0.8616 R@100 0.9722  Mtokens 16.9
+cz	zhsub                  nDCG@10 0.8497 R@100 0.9762  Mtokens 8.1
+cj	ja                     nDCG@10 0.9047 R@100 0.9788  Mtokens 5.9
+cj	bi                     nDCG@10 0.9047 R@100 0.9752  Mtokens 9.7
+cj	uni                    nDCG@10 0.8654 R@100 0.9653  Mtokens 10.7
+cj	bi+uni                 nDCG@10 0.9099 R@100 0.9766  Mtokens 20.0
+cj	ja+bi                  nDCG@10 0.9094 R@100 0.9739  Mtokens 15.2
+cj	ja+uni                 nDCG@10 0.9050 R@100 0.9784  Mtokens 16.2
+
+# The single characters of the pairs (scripts/characters.go.txt): w their weight, cut 1 with their counts, 99 each counted once, 4 counted at most three times; statistics among the documents the pairs found.
+cz w=0.0 cut=1.00 nDCG@10 0.8581 R@100 0.9749 rows/query: pairs 7391 uni 0 uni-from-pairs 0
+cz w=0.5 cut=1.00 nDCG@10 0.8804 R@100 0.9798 rows/query: pairs 7391 uni 28679 uni-from-pairs 334788
+cz w=0.5 cut=99.00 nDCG@10 0.8593 R@100 0.9771 rows/query: pairs 7391 uni 28679 uni-from-pairs 334788
+cz w=0.5 cut=4.00 nDCG@10 0.8722 R@100 0.9789 rows/query: pairs 7391 uni 28679 uni-from-pairs 334788
+cz w=1.0 cut=1.00 nDCG@10 0.8908 R@100 0.9825 rows/query: pairs 7391 uni 28679 uni-from-pairs 334788
+cz w=1.0 cut=99.00 nDCG@10 0.8546 R@100 0.9758 rows/query: pairs 7391 uni 28679 uni-from-pairs 334788
+cz w=1.0 cut=4.00 nDCG@10 0.8775 R@100 0.9798 rows/query: pairs 7391 uni 28679 uni-from-pairs 334788
+zh w=0.0 cut=1.00 nDCG@10 0.1541 R@100 0.6041 rows/query: pairs 6619 uni 0 uni-from-pairs 0
+zh w=0.5 cut=1.00 nDCG@10 0.1774 R@100 0.6492 rows/query: pairs 6619 uni 20948 uni-from-pairs 216770
+zh w=0.5 cut=99.00 nDCG@10 0.1506 R@100 0.6049 rows/query: pairs 6619 uni 20948 uni-from-pairs 216770
+zh w=0.5 cut=4.00 nDCG@10 0.1653 R@100 0.6416 rows/query: pairs 6619 uni 20948 uni-from-pairs 216770
+zh w=1.0 cut=1.00 nDCG@10 0.1874 R@100 0.6738 rows/query: pairs 6619 uni 20948 uni-from-pairs 216770
+zh w=1.0 cut=99.00 nDCG@10 0.1409 R@100 0.6025 rows/query: pairs 6619 uni 20948 uni-from-pairs 216770
+zh w=1.0 cut=4.00 nDCG@10 0.1705 R@100 0.6567 rows/query: pairs 6619 uni 20948 uni-from-pairs 216770
+ko w=0.0 cut=1.00 nDCG@10 0.4098 R@100 0.8197 rows/query: pairs 16194 uni 0 uni-from-pairs 0
+ko w=0.5 cut=1.00 nDCG@10 0.4249 R@100 0.8392 rows/query: pairs 16194 uni 101403 uni-from-pairs 3
+ko w=0.5 cut=99.00 nDCG@10 0.4016 R@100 0.8294 rows/query: pairs 16194 uni 101403 uni-from-pairs 3
+ko w=0.5 cut=4.00 nDCG@10 0.4167 R@100 0.8380 rows/query: pairs 16194 uni 101403 uni-from-pairs 3
+ko w=1.0 cut=1.00 nDCG@10 0.4399 R@100 0.8400 rows/query: pairs 16194 uni 101403 uni-from-pairs 3
+ko w=1.0 cut=99.00 nDCG@10 0.3936 R@100 0.8316 rows/query: pairs 16194 uni 101403 uni-from-pairs 3
+ko w=1.0 cut=4.00 nDCG@10 0.4145 R@100 0.8359 rows/query: pairs 16194 uni 101403 uni-from-pairs 3
+cj w=0.0 cut=1.00 nDCG@10 0.9047 R@100 0.9752 rows/query: pairs 68332 uni 0 uni-from-pairs 0
+cj w=0.5 cut=1.00 nDCG@10 0.9089 R@100 0.9770 rows/query: pairs 68332 uni 327476 uni-from-pairs 1177927
+cj w=0.5 cut=99.00 nDCG@10 0.9091 R@100 0.9775 rows/query: pairs 68332 uni 327476 uni-from-pairs 1177927
+cj w=0.5 cut=4.00 nDCG@10 0.9095 R@100 0.9770 rows/query: pairs 68332 uni 327476 uni-from-pairs 1177927
+cj w=1.0 cut=1.00 nDCG@10 0.9098 R@100 0.9775 rows/query: pairs 68332 uni 327476 uni-from-pairs 1177927
+cj w=1.0 cut=99.00 nDCG@10 0.9110 R@100 0.9775 rows/query: pairs 68332 uni 327476 uni-from-pairs 1177927
+cj w=1.0 cut=4.00 nDCG@10 0.9103 R@100 0.9779 rows/query: pairs 68332 uni 327476 uni-from-pairs 1177927
+th w=0.0 cut=1.00 nDCG@10 0.4703 R@100 0.8900 rows/query: pairs 708540 uni 0 uni-from-pairs 0
+th w=0.5 cut=1.00 nDCG@10 0.4686 R@100 0.8870 rows/query: pairs 708540 uni 708091 uni-from-pairs 0

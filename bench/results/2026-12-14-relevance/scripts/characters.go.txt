@@ -1,0 +1,97 @@
+package main
+
+import (
+	"bufio"; "context"; "encoding/json"; "fmt"; "math"; "os"; "sort"; "strings"; "unicode"
+	gearkit "github.com/ZhijieGears/gearkit/go"
+	"github.com/ZhijieGears/lexical"
+	lg "github.com/ZhijieGears/lexical/gen"
+	"github.com/clipperhouse/uax29/v2/words"
+	"github.com/clipperhouse/uax29/v2/graphemes"
+	"golang.org/x/text/cases"; "golang.org/x/text/unicode/norm"
+	sb "exp/sb"; "exp/sb/english"; "exp/sb/german"; "exp/sb/finnish"
+)
+type doc struct{ Id, Title, Text string }
+func read[T any](p string, f func(T)) { h,err:=os.Open(p); if err!=nil{panic(err)}; defer h.Close(); s:=bufio.NewScanner(h); s.Buffer(nil,1<<24); for s.Scan(){ var v T; if e:=json.Unmarshal(s.Bytes(),&v);e!=nil{panic(e)}; f(v)} }
+var lex *lexical.Gear
+var fold = cases.Fold()
+func stripMarks(s string) string { d:=norm.NFD.String(s); var b strings.Builder; for _,r:=range d { if !unicode.Is(unicode.Mn,r){b.WriteRune(r)} }; return norm.NFC.String(b.String()) }
+func isCJK(r rune) bool { return unicode.In(r,unicode.Han,unicode.Hiragana,unicode.Katakana)||r=='ー'||r=='々' }
+func isSEA(r rune) bool { return unicode.In(r,unicode.Thai,unicode.Lao,unicode.Khmer,unicode.Myanmar) }
+type cfg struct{ cjk, hangul, sea string; stem func(*sb.Env) bool; foldAcc bool }
+func script(r rune) int { switch { case isCJK(r): return 1; case unicode.Is(unicode.Hangul,r): return 2; case isSEA(r): return 3 }; return 0 }
+func ngrams(cs []string, n int, uni bool, out []string) []string { if len(cs)<n { return append(out, strings.Join(cs,"")) }; for i:=0;i+n<=len(cs);i++ { out=append(out,strings.Join(cs[i:i+n],"")) }; if uni { out=append(out,cs...) }; return out }
+func split(s string) []string { var o []string; for _,r:=range s {o=append(o,string(r))}; return o }
+func seg(lang,s string) []string { q:=s; var o []string; for len(q)>0 { c:=q; if len([]rune(c))>4000 { c=string([]rune(c)[:4000]) }; q=q[len(c):]; r,err:=lex.SegmentWords(context.Background(),&lg.SegmentRequest{Language:lang,Values:[]string{c}}); if err!=nil{panic(err)}; for _,w:=range r.Results[0].Words {o=append(o,w.Text)} }; return o }
+func analyze(c cfg, text string) []string {
+	var out []string
+	text = fold.String(norm.NFKC.String(text))
+	run:=func(k int, s string) {
+		switch k {
+		case 1:
+			m:=c.cjk
+			for _,p:=range strings.Split(m,"+") { switch p { case "bi": out=ngrams(split(s),2,false,out); case "uni": out=append(out,split(s)...); case "zh","ja": out=append(out,seg(p,s)...)
+			case "zhsub": for _,w:=range seg("zh",s) { r:=split(w); out=append(out,w); if len(r)>2 { out=ngrams(r,2,false,out) } } 
+			case "bifin": r:=split(s); out=ngrams(r,2,false,out); if len(r)>1 {out=append(out,r[len(r)-1])} } }
+		case 2:
+			for _,p:=range strings.Split(c.hangul,"+") { switch p { case "word": out=append(out,s); case "uni": out=append(out,split(s)...); case "bi": out=ngrams(split(s),2,false,out) } }
+		case 3:
+			var g []string; it:=graphemes.FromString(s); for it.Next(){g=append(g,it.Value())}
+			switch c.sea { case "bi": out=ngrams(g,2,false,out); case "tri": out=ngrams(g,3,false,out); case "quad": out=ngrams(g,4,false,out); case "bitri": out=ngrams(g,2,false,out); out=ngrams(g,3,false,out); case "word": out=append(out,s) }
+		default:
+			it:=words.FromString(s); env:=sb.NewEnv("")
+			for it.Next(){ w:=it.Value(); ok:=false; for _,r:=range w { if unicode.IsLetter(r)||unicode.IsNumber(r) {ok=true;break} }; if !ok {continue}
+				if c.stem!=nil { env.SetCurrent(w); c.stem(env); w=env.Current() }
+				if c.foldAcc { w=stripMarks(w) }
+				out=append(out,w) }
+		}
+	}
+	start,k:=0,-1
+	for i,r:=range text { n:=script(r); if unicode.Is(unicode.Mn,r)&&k>=0 {n=k}; if n!=k { if k>=0 {run(k,text[start:i])}; start,k=i,n } }
+	if k>=0 { run(k,text[start:]) }
+	return out
+}
+type post struct{ d int32; tf uint16 }
+func eval(lang string, c cfg, k1,b float64) (float64,float64,float64) {
+	root:=os.Args[1]+"/"+lang+"-"
+	idx:=map[string][]post{}; var ids []string; var lens []float64; total:=0.0
+	read(root+"corpus.jsonl", func(d doc){ ts:=analyze(c,d.Title+"\n"+d.Text); n:=int32(len(ids)); ids=append(ids,d.Id); lens=append(lens,float64(len(ts))); total+=float64(len(ts)); m:=map[string]uint16{}; for _,t:=range ts{m[t]++}; for t,f:=range m { idx[strings.Clone(t)]=append(idx[t],post{n,f}) } })
+	avg:=total/float64(len(ids)); N:=float64(len(ids))
+	rel:=map[string]map[string]bool{}
+	read(root+"qrels.jsonl", func(q map[string]any){ if q["score"].(float64)>0 { a:=q["query-id"].(string); if rel[a]==nil{rel[a]=map[string]bool{}}; rel[a][q["corpus-id"].(string)]=true } })
+	var nd,rc float64; nq:=0.0
+	read(root+"queries.jsonl", func(q doc){ if len(rel[q.Id])==0 {return}; nq++
+		s:=map[int32]float64{}; seen:=map[string]bool{}
+		for _,t:=range analyze(c,q.Text) { if seen[t]{continue}; seen[t]=true; ps:=idx[t]; df:=float64(len(ps)); idf:=math.Log(1+(N-df+.5)/(df+.5)); for _,p:=range ps { tf:=float64(p.tf); s[p.d]+=idf*tf*(k1+1)/(tf+k1*(1-b+b*lens[p.d]/avg)) } }
+		ds:=make([]int32,0,len(s)); for d:=range s{ds=append(ds,d)}; sort.Slice(ds,func(i,j int)bool{ if s[ds[i]]!=s[ds[j]]{return s[ds[i]]>s[ds[j]]}; return ds[i]<ds[j]})
+		dcg,hit:=0.0,0.0; for i,d:=range ds { if i>=100{break}; if rel[q.Id][ids[d]] { hit++; if i<10 {dcg+=1/math.Log2(float64(i)+2)} } }
+		id:=0.0; for i:=0;i<10&&i<len(rel[q.Id]);i++{id+=1/math.Log2(float64(i)+2)}
+		nd+=dcg/id; rc+=hit/float64(len(rel[q.Id])) })
+	return nd/nq, rc/nq, total/1e6
+}
+
+func two(lang string, cuts []float64) {
+	root:=os.Args[1]+"/"+lang+"-"
+	cb:=cfg{cjk:"bi",hangul:"bi",sea:"bi",foldAcc:true}; cu:=cb; cu.cjk="uni"; cu.hangul="uni"
+	type index struct{ m map[string][]post; lens []float64; total float64; pairRows map[string]int }
+	var ids []string
+	mk:=func(c cfg) *index { x:=&index{m:map[string][]post{},pairRows:map[string]int{}}; ids=nil
+		read(root+"corpus.jsonl", func(d doc){ ts:=analyze(c,d.Title+"\n"+d.Text); n:=int32(len(ids)); ids=append(ids,d.Id); x.lens=append(x.lens,float64(len(ts))); x.total+=float64(len(ts)); m:=map[string]uint16{}; for _,t:=range ts{m[t]++}; for t,f:=range m { x.m[strings.Clone(t)]=append(x.m[t],post{n,f}) } }); return x }
+	bi,un:=mk(cb),mk(cu); N:=float64(len(ids))
+	for t,p:=range bi.m { r:=[]rune(t); if script(r[0])==1 { bi.pairRows[string(r[0])]+=len(p) } }
+	rel:=map[string]map[string]bool{}
+	read(root+"qrels.jsonl", func(q map[string]any){ if q["score"].(float64)>0 { a:=q["query-id"].(string); if rel[a]==nil{rel[a]=map[string]bool{}}; rel[a][q["corpus-id"].(string)]=true } })
+	for _,w:=range []float64{0,0.5,1} { for _,cutoff:=range []float64{1,99,4} { if w==0&&cutoff!=1{continue}
+	var nd,rc,rowsB,rowsU,rowsP float64; nq:=0.0
+	read(root+"queries.jsonl", func(q doc){ if len(rel[q.Id])==0 {return}; nq++
+		s:=map[int32]float64{}
+		add:=func(x *index, c cfg, weight float64, only bool) { seen:=map[string]bool{}; for _,t:=range analyze(c,q.Text) { if seen[t]{continue}; seen[t]=true; ps:=x.m[t]; df:=float64(len(ps)); NN:=N; if only { NN=float64(len(s)); df=0; for _,p:=range ps { if _,ok:=s[p.d];ok {df++} } }; if only && (df>cutoff*N || script([]rune(t)[0])==0) {continue}; if only { rowsU+=df; rowsP+=float64(bi.pairRows[t]) } else {rowsB+=df}; idf:=weight*math.Log(1+(NN-df+.5)/(df+.5)); for _,p:=range ps { if only { if _,ok:=s[p.d];!ok{continue} }; tf:=float64(p.tf); if only&&cutoff==99 {tf=1}; if only&&cutoff==4 { tf=math.Min(tf,3) }; s[p.d]+=idf*tf*2.2/(tf+1.2*(.25+.75*x.lens[p.d]/(x.total/N))) } } }
+		add(bi,cb,1,false); if w>0 { add(un,cu,w,true) }
+		ds:=make([]int32,0,len(s)); for d:=range s{ds=append(ds,d)}; sort.Slice(ds,func(i,j int)bool{ if s[ds[i]]!=s[ds[j]]{return s[ds[i]]>s[ds[j]]}; return ds[i]<ds[j]})
+		dcg,hit:=0.0,0.0; for i,d:=range ds { if i>=100{break}; if rel[q.Id][ids[d]] { hit++; if i<10 {dcg+=1/math.Log2(float64(i)+2)} } }
+		id:=0.0; for i:=0;i<10&&i<len(rel[q.Id]);i++{id+=1/math.Log2(float64(i)+2)}
+		nd+=dcg/id; rc+=hit/float64(len(rel[q.Id])) })
+	fmt.Printf("%s w=%.1f cut=%.2f nDCG@10 %.4f R@100 %.4f rows/query: pairs %.0f uni %.0f uni-from-pairs %.0f\n",lang,w,cutoff,nd/nq,rc/nq,rowsB/nq,rowsU/nq,rowsP/nq) } }
+}
+func main(){ var err error; lex,_,err=lexical.New(os.Args[2],gearkit.Config{Lazy:[]string{"*"}}); if err!=nil{panic(err)}
+	for _,l:=range strings.Split(os.Args[3],",") { two(l,[]float64{1,0.2,0.1,0.05}) } }
+var _ = english.Stem; var _ = german.Stem; var _ = finnish.Stem

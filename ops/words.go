@@ -11,6 +11,9 @@ import (
 
 const maxWords = 64
 
+// word is found in a document by one of its terms, or by a term that begins with one of its prefixes. The others count
+// when no document let through has the word (prefix and typos of contract/openapi.yaml); instead are those of them that
+// one has. single is a character that stands alone in the query: every pair that begins with it has it.
 type word struct {
 	terms      []string
 	prefixes   []string
@@ -21,6 +24,8 @@ type word struct {
 	phraseOnly bool
 }
 
+// phrase is a run of terms in each way the languages of the query write it. With open the last one is a character that
+// may be the first of a pair (phrases of contract/openapi.yaml).
 type phrase struct {
 	ways [][]string
 	open bool
@@ -50,6 +55,8 @@ func (a *analyzer) variants(ctx context.Context, ts []token, languages []string)
 	return v, nil
 }
 
+// withoutEnds leaves out the character that ends a run of pairs, which is in the pair before as well (the terms of
+// migrations/00001_indexes.sql), from the token from on.
 func withoutEnds(ts []token, from int) []token {
 	out := slices.Clone(ts[:from])
 	for i := from; i < len(ts); i++ {
@@ -101,6 +108,7 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 		for i := range out.words {
 			if slices.Equal(out.words[i].terms, w.terms) {
 				out.words[i].prefixes = append(out.words[i].prefixes, w.prefixes...)
+				out.words[i].others = append(out.words[i].others, w.others...)
 				out.words[i].required = out.words[i].required || w.required
 				out.words[i].phraseOnly = out.words[i].phraseOnly && w.phraseOnly
 				return
@@ -120,9 +128,10 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 	if err != nil {
 		return nil, err
 	}
+	german := slices.ContainsFunc(languages, func(l string) bool { return speak(l).base == "de" })
 	for i, t := range v.tokens {
 		w := word{terms: v.of(i), required: q.Match.Value == gen.TextQueryMatchAll, single: t.alone && t.script != scriptSEA}
-		if t.script == "Latn" && slices.Contains(languages, "de") {
+		if t.script == "Latn" && german {
 			w.terms = append(w.terms, a.umlauts(t)...)
 		}
 		if t.alone {
