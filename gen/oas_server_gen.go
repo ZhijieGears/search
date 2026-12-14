@@ -2,8 +2,133 @@
 
 package gen
 
+import (
+	"context"
+)
+
 // Handler handles operations described by OpenAPI v3 specification.
 type Handler interface {
+	// AdvanceRebuild implements advanceRebuild operation.
+	//
+	// Called until remaining is 0. Calls that ran out of time lose only their own batch.
+	//
+	// POST /indexes/rebuild/advance
+	AdvanceRebuild(ctx context.Context, req *AdvanceRebuildRequest) (*RebuildProgress, error)
+	// CancelRebuild implements cancelRebuild operation.
+	//
+	// Removes the rebuild; the index that serves stays as it is.
+	//
+	// POST /indexes/rebuild/cancel
+	CancelRebuild(ctx context.Context, req *IndexRequest) (*Index, error)
+	// Complete implements complete operation.
+	//
+	// Offers the completions the documents carry whose text, or one of its words, or one of its aliases
+	// begins with what was typed, compared as searchText compares words but without stems. In an index
+	// with Chinese among its languages, Chinese characters are also found by their pinyin, written out or
+	// by initials (zhongguo, zg, 中guo). The same text carried by several documents is offered once, with
+	// its greatest weight.
+	//
+	// POST /search/complete
+	Complete(ctx context.Context, req *CompleteRequest) (*Completions, error)
+	// CreateIndex implements createIndex operation.
+	//
+	// Creating an index that exists with the same settings changes nothing; with others it is
+	// search.index_exists.
+	//
+	// POST /indexes/create
+	CreateIndex(ctx context.Context, req *CreateIndexRequest) (*Index, error)
+	// DeleteDocuments implements deleteDocuments operation.
+	//
+	// By reference it deletes every document that carries one of the references, however many there are:
+	// the way to remove what belongs to one document or one person.
+	//
+	// POST /documents/delete
+	DeleteDocuments(ctx context.Context, req *DeleteDocumentsRequest) (*Deleted, error)
+	// DropIndex implements dropIndex operation.
+	//
+	// Removes an index with everything in it.
+	//
+	// POST /indexes/drop
+	DropIndex(ctx context.Context, req *IndexRequest) (*Dropped, error)
+	// ListDocuments implements listDocuments operation.
+	//
+	// For whoever operates the index, so without a filter. In the order of the keys' code points.
+	//
+	// POST /documents/list
+	ListDocuments(ctx context.Context, req *ListDocumentsRequest) (*DocumentList, error)
+	// ListIndexes implements listIndexes operation.
+	//
+	// Lists the indexes by name, for whoever operates them.
+	//
+	// POST /indexes/list
+	ListIndexes(ctx context.Context, req *ListIndexesRequest) (*IndexList, error)
+	// PutDocuments implements putDocuments operation.
+	//
+	// A document is replaced as a whole, except that one put without a vector keeps the vector it has as
+	// long as its texts stay the same; with other texts the old vector is removed, since it would stand
+	// for what the document no longer says. Putting the same document again changes nothing. No key may
+	// come twice in one request.
+	//
+	// POST /documents/put
+	PutDocuments(ctx context.Context, req *PutDocumentsRequest) (*PutResult, error)
+	// PutVectors implements putVectors operation.
+	//
+	// The vectors go to the index and to its rebuild, whichever holds vectors of the named model.
+	//
+	// POST /documents/put-vectors
+	PutVectors(ctx context.Context, req *PutVectorsRequest) (*PutVectorsResult, error)
+	// SearchHybrid implements searchHybrid operation.
+	//
+	// Both searches run under the same filter and each gives its first documents (candidates); a document
+	// found by only one of them counts with that one alone.
+	//
+	// POST /search/hybrid
+	SearchHybrid(ctx context.Context, req *SearchHybridRequest) (*HybridHits, error)
+	// SearchText implements searchText operation.
+	//
+	// Words are compared after normalisation (compatibility forms, width, case, accents) and reduced to
+	// their stem in the language of the document, where the language has a stemmer here. Text in Chinese
+	// characters, kana, hangul and the scripts of South-East Asia that write no spaces is compared by
+	// pairs of neighbouring characters, so that any part of a word is found.
+	//
+	// The score is BM25 (k1 1.2, b 0.75) with the field weights applied to the word counts and lengths
+	// before saturation (BM25F), and the word statistics taken from the documents the filter lets through.
+	// It compares hits of one answer, not of two. Scores are rounded to six decimals and equal ones are
+	// ordered by key, so the order is total and pages follow on from each other as long as the index does
+	// not change.
+	//
+	// POST /search/text
+	SearchText(ctx context.Context, req *SearchTextRequest) (*TextHits, error)
+	// SearchVectors implements searchVectors operation.
+	//
+	// Approximate with an HNSW graph when the index is large and the filter lets much of it through, exact
+	// otherwise; exact says which it was. It never answers fewer hits than asked for while the filter lets
+	// more documents with a vector through.
+	//
+	// POST /search/vectors
+	SearchVectors(ctx context.Context, req *SearchVectorsRequest) (*VectorHits, error)
+	// StartRebuild implements startRebuild operation.
+	//
+	// For new settings (languages, text or filter fields, another embedding model or dimension), and for
+	// an index whose outdated is true. Searches go on on the old one. From here on putDocuments,
+	// putVectors and deleteDocuments write to both, and advanceRebuild copies what was there before.
+	// Vectors are copied when the model, dimensions and distance stay the same; for another model put them
+	// with putVectors (listDocuments tells which are missing). Values of text and filter fields that the
+	// old settings did not have come with the next putDocuments of their documents.
+	//
+	// POST /indexes/rebuild/start
+	StartRebuild(ctx context.Context, req *StartRebuildRequest) (*Index, error)
+	// SwitchIndex implements switchIndex operation.
+	//
+	// Search.rebuild_incomplete while documents are left to copy, or while documents that have a vector in
+	// the old index have none in the new one, unless accept_missing_vectors is true.
+	//
+	// POST /indexes/rebuild/switch
+	SwitchIndex(ctx context.Context, req *SwitchIndexRequest) (*Index, error)
+	// NewError creates *ProblemStatusCode from error returned by handler.
+	//
+	// Used for common default response.
+	NewError(ctx context.Context, err error) *ProblemStatusCode
 }
 
 // Server implements http server based on OpenAPI v3 specification and

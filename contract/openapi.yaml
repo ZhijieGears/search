@@ -4,7 +4,308 @@ info:
   version: 0.1.0
   license:
     name: Apache-2.0
-paths: {}
+  description: |
+    Full-text, vector and hybrid search, and completion, over the documents the caller puts into an index. An index
+    lives in the Gear's own schema of the project's PostgreSQL; the Gear holds nothing else and reads no other table.
+
+    Permissions: every search takes a filter, which the caller builds from what its user may see. The answer is the
+    one an index holding only the documents the filter lets through would give: hits, totals, facets, highlights and
+    completions come from those documents alone, and so do the word statistics behind the scores. The filter is
+    required, so that leaving it out cannot pass unnoticed; {"all": []} lets everything through.
+
+    Writes are visible to every request that starts after the write's answer. One request is one transaction: it is
+    done as a whole or not at all, so a request that failed can be sent again.
+
+    Text positions are offsets in Unicode code points in the text as it was put.
+
+    Errors are problems (RFC 9457). Besides the codes every Gear has, none of them retryable:
+    search.index_not_found, search.index_exists, search.model_mismatch (a query vector of another model than the
+    index holds), search.no_vectors (the index has no vector settings), search.rebuild_running,
+    search.no_rebuild (there is no rebuild to advance, switch or cancel) and search.rebuild_incomplete.
+paths:
+  /indexes/create:
+    post:
+      operationId: createIndex
+      summary: Creates an empty index
+      description: Creating an index that exists with the same settings changes nothing; with others it is search.index_exists.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CreateIndexRequest'}
+      responses:
+        '200':
+          description: The index
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Index'}
+        default: {$ref: '#/components/responses/Problem'}
+  /indexes/list:
+    post:
+      operationId: listIndexes
+      summary: Lists the indexes by name, for whoever operates them
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ListIndexesRequest'}
+      responses:
+        '200':
+          description: The indexes
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/IndexList'}
+        default: {$ref: '#/components/responses/Problem'}
+  /indexes/drop:
+    post:
+      operationId: dropIndex
+      summary: Removes an index with everything in it
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IndexRequest'}
+      responses:
+        '200':
+          description: Whether there was one
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Dropped'}
+        default: {$ref: '#/components/responses/Problem'}
+  /indexes/rebuild/start:
+    post:
+      operationId: startRebuild
+      summary: Starts building the index again beside the one that serves
+      description: |
+        For new settings (languages, text or filter fields, another embedding model or dimension), and for an index
+        whose outdated is true. Searches go on on the old one. From here on putDocuments, putVectors and
+        deleteDocuments write to both, and advanceRebuild copies what was there before. Vectors are copied when the
+        model, dimensions and distance stay the same; for another model put them with putVectors (listDocuments tells
+        which are missing). Values of text and filter fields that the old settings did not have come with the next
+        putDocuments of their documents.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/StartRebuildRequest'}
+      responses:
+        '200':
+          description: The index with its rebuild
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Index'}
+        default: {$ref: '#/components/responses/Problem'}
+  /indexes/rebuild/advance:
+    post:
+      operationId: advanceRebuild
+      summary: Copies the next documents into the rebuild
+      description: Called until remaining is 0. Calls that ran out of time lose only their own batch.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/AdvanceRebuildRequest'}
+      responses:
+        '200':
+          description: What is left to do
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/RebuildProgress'}
+        default: {$ref: '#/components/responses/Problem'}
+  /indexes/rebuild/switch:
+    post:
+      operationId: switchIndex
+      summary: Makes the rebuild the index that serves and removes the old one
+      description: |
+        search.rebuild_incomplete while documents are left to copy, or while documents that have a vector in the old
+        index have none in the new one, unless accept_missing_vectors is true.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SwitchIndexRequest'}
+      responses:
+        '200':
+          description: The index
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Index'}
+        default: {$ref: '#/components/responses/Problem'}
+  /indexes/rebuild/cancel:
+    post:
+      operationId: cancelRebuild
+      summary: Removes the rebuild; the index that serves stays as it is
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/IndexRequest'}
+      responses:
+        '200':
+          description: The index
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Index'}
+        default: {$ref: '#/components/responses/Problem'}
+  /documents/put:
+    post:
+      operationId: putDocuments
+      summary: Adds documents, or replaces those with the same key
+      description: |
+        A document is replaced as a whole, except that one put without a vector keeps the vector it has as long as
+        its texts stay the same; with other texts the old vector is removed, since it would stand for what the
+        document no longer says. Putting the same document again changes nothing. No key may come twice in one request.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PutDocumentsRequest'}
+      responses:
+        '200':
+          description: How many documents were new, replaced and the same
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PutResult'}
+        default: {$ref: '#/components/responses/Problem'}
+  /documents/put-vectors:
+    post:
+      operationId: putVectors
+      summary: Sets the vectors of documents that are already there
+      description: The vectors go to the index and to its rebuild, whichever holds vectors of the named model.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/PutVectorsRequest'}
+      responses:
+        '200':
+          description: How many were set, and the keys no document has
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/PutVectorsResult'}
+        default: {$ref: '#/components/responses/Problem'}
+  /documents/delete:
+    post:
+      operationId: deleteDocuments
+      summary: Deletes documents by key or by reference, with everything made from them
+      description: |
+        By reference it deletes every document that carries one of the references, however many there are: the way to
+        remove what belongs to one document or one person.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/DeleteDocumentsRequest'}
+      responses:
+        '200':
+          description: How many documents were deleted; what was not there is no error
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Deleted'}
+        default: {$ref: '#/components/responses/Problem'}
+  /documents/list:
+    post:
+      operationId: listDocuments
+      summary: Lists the keys in an index, to compare them with their source or to find those without a vector
+      description: For whoever operates the index, so without a filter. In the order of the keys' code points.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/ListDocumentsRequest'}
+      responses:
+        '200':
+          description: One page of keys
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/DocumentList'}
+        default: {$ref: '#/components/responses/Problem'}
+  /search/text:
+    post:
+      operationId: searchText
+      summary: Finds the documents that contain the words of a query, the most relevant first
+      description: |
+        Words are compared after normalisation (compatibility forms, width, case, accents) and reduced to their stem
+        in the language of the document, where the language has a stemmer here. Text in Chinese characters, kana,
+        hangul and the scripts of South-East Asia that write no spaces is compared by pairs of neighbouring
+        characters, so that any part of a word is found.
+
+        The score is BM25 (k1 1.2, b 0.75) with the field weights applied to the word counts and lengths before
+        saturation (BM25F), and the word statistics taken from the documents the filter lets through. It compares
+        hits of one answer, not of two. Scores are rounded to six decimals and equal ones are ordered by key, so the
+        order is total and pages follow on from each other as long as the index does not change.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SearchTextRequest'}
+      responses:
+        '200':
+          description: One page of hits
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/TextHits'}
+        default: {$ref: '#/components/responses/Problem'}
+  /search/vectors:
+    post:
+      operationId: searchVectors
+      summary: Finds the documents whose vectors are nearest to a vector
+      description: |
+        Approximate with an HNSW graph when the index is large and the filter lets much of it through, exact
+        otherwise; exact says which it was. It never answers fewer hits than asked for while the filter lets more
+        documents with a vector through.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SearchVectorsRequest'}
+      responses:
+        '200':
+          description: The nearest documents, the nearest first, equal distances by key
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/VectorHits'}
+        default: {$ref: '#/components/responses/Problem'}
+  /search/hybrid:
+    post:
+      operationId: searchHybrid
+      summary: Joins a text search and a vector search into one ranking
+      description: |
+        Both searches run under the same filter and each gives its first documents (candidates); a document found by
+        only one of them counts with that one alone.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/SearchHybridRequest'}
+      responses:
+        '200':
+          description: One page of hits
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/HybridHits'}
+        default: {$ref: '#/components/responses/Problem'}
+  /search/complete:
+    post:
+      operationId: complete
+      summary: Offers the completions of what has been typed so far
+      description: |
+        Offers the completions the documents carry whose text, or one of its words, or one of its aliases begins with
+        what was typed, compared as searchText compares words but without stems. In an index with Chinese among its
+        languages, Chinese characters are also found by their pinyin, written out or by initials (zhongguo, zg, 中guo).
+        The same text carried by several documents is offered once, with its greatest weight.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema: {$ref: '#/components/schemas/CompleteRequest'}
+      responses:
+        '200':
+          description: The completions, the greatest weight first, equal weights by text
+          content:
+            application/json:
+              schema: {$ref: '#/components/schemas/Completions'}
+        default: {$ref: '#/components/responses/Problem'}
 components:
   responses:
     Problem:
@@ -13,6 +314,627 @@ components:
         application/problem+json:
           schema: {$ref: '#/components/schemas/Problem'}
   schemas:
+    Name:
+      type: string
+      pattern: '^[a-z][a-z0-9_-]{0,62}$'
+    Key:
+      type: string
+      minLength: 1
+      maxLength: 512
+      description: The caller's identifier of a document, unique in the index
+    Reference:
+      type: string
+      minLength: 1
+      maxLength: 512
+      description: What a document belongs to or is about, for example the file it is a part of or a person in it
+    Language:
+      type: string
+      minLength: 2
+      maxLength: 35
+      description: BCP 47 language tag
+    Model:
+      type: string
+      minLength: 1
+      maxLength: 200
+      description: The embedding model and its version, as the caller names them; vectors of different models do not compare
+    VectorValues:
+      type: array
+      minItems: 1
+      maxItems: 16000
+      items: {type: number, format: float}
+    Time:
+      type: string
+      format: date-time
+    IndexRequest:
+      type: object
+      required: [index]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+    CreateIndexRequest:
+      type: object
+      required: [index, settings]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        settings: {$ref: '#/components/schemas/Settings'}
+    StartRebuildRequest:
+      type: object
+      required: [index]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        settings: {$ref: '#/components/schemas/Settings'}
+      description: Without settings the rebuild keeps those of the index.
+    Settings:
+      type: object
+      required: [languages, text_fields]
+      properties:
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: {$ref: '#/components/schemas/Language'}
+          description: |
+            The languages of the documents and of the queries. A document that does not name its language has the
+            first one. A word in a script its document's language is not written in belongs to the first of these
+            languages that is (the English words of a Chinese document, when en is among them).
+        text_fields:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: {$ref: '#/components/schemas/Name'}
+        filter_fields:
+          type: array
+          maxItems: 32
+          items: {$ref: '#/components/schemas/FilterField'}
+        vector: {$ref: '#/components/schemas/VectorSettings'}
+    FilterField:
+      type: object
+      required: [name, type]
+      properties:
+        name: {$ref: '#/components/schemas/Name'}
+        type:
+          type: string
+          enum: [keyword, number, time]
+          description: |
+            keyword: strings compared exactly, any number of them per document. number: one decimal number, written as
+            a string. time: one point in time (RFC 3339, to the microsecond).
+        facet:
+          type: boolean
+          default: false
+          description: searchText may count the values of this field. Only for keyword; leave it off for the fields that hold permissions.
+    VectorSettings:
+      type: object
+      required: [model, dimensions, distance]
+      properties:
+        model: {$ref: '#/components/schemas/Model'}
+        dimensions:
+          type: integer
+          minimum: 1
+          maximum: 16000
+          description: Up to 4000 (2000 with precision full) there is a graph for approximate search; above, every search is exact.
+        distance:
+          type: string
+          enum: [cosine, inner_product, l2]
+        precision:
+          type: string
+          enum: [half, full]
+          default: half
+          description: |
+            half keeps 16-bit floating point numbers (IEEE 754 binary16), half the size; full keeps 32 bits. half
+            refuses values beyond 65504 in magnitude.
+    Index:
+      type: object
+      required: [index, settings, documents, documents_with_vector, outdated]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        settings: {$ref: '#/components/schemas/Settings'}
+        documents: {type: integer, format: int64}
+        documents_with_vector: {type: integer, format: int64}
+        outdated:
+          type: boolean
+          description: |
+            True when a newer version of the Gear analyses texts in another way than this index was built with. It
+            goes on working, but may miss words until it is rebuilt with startRebuild.
+        rebuild: {$ref: '#/components/schemas/Rebuild'}
+    Rebuild:
+      type: object
+      required: [settings, documents, documents_with_vector, remaining]
+      properties:
+        settings: {$ref: '#/components/schemas/Settings'}
+        documents: {type: integer, format: int64}
+        documents_with_vector: {type: integer, format: int64}
+        remaining: {type: integer, format: int64, description: Documents advanceRebuild has still to copy}
+    ListIndexesRequest:
+      type: object
+      properties:
+        indexes:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {$ref: '#/components/schemas/Name'}
+          description: Only these; those that are not there are left out of the answer
+    IndexList:
+      type: object
+      required: [indexes]
+      properties:
+        indexes:
+          type: array
+          items: {$ref: '#/components/schemas/Index'}
+    Dropped:
+      type: object
+      required: [dropped]
+      properties:
+        dropped: {type: boolean}
+    AdvanceRebuildRequest:
+      type: object
+      required: [index]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        documents: {type: integer, minimum: 1, maximum: 10000, default: 1000, description: How many to copy at most}
+    RebuildProgress:
+      type: object
+      required: [copied, remaining]
+      properties:
+        copied: {type: integer, format: int64}
+        remaining: {type: integer, format: int64}
+    SwitchIndexRequest:
+      type: object
+      required: [index]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        accept_missing_vectors: {type: boolean, default: false}
+    PutDocumentsRequest:
+      type: object
+      required: [index, documents]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        documents:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {$ref: '#/components/schemas/Document'}
+          description: Their texts together at most 10,000,000 code points
+    Document:
+      type: object
+      required: [key]
+      properties:
+        key: {$ref: '#/components/schemas/Key'}
+        language: {$ref: '#/components/schemas/Language'}
+        references:
+          type: array
+          maxItems: 64
+          items: {$ref: '#/components/schemas/Reference'}
+        texts:
+          type: array
+          maxItems: 8
+          items: {$ref: '#/components/schemas/FieldText'}
+        attributes:
+          type: array
+          maxItems: 32
+          items: {$ref: '#/components/schemas/Attribute'}
+        vector: {$ref: '#/components/schemas/Vector'}
+        completions:
+          type: array
+          maxItems: 64
+          items: {$ref: '#/components/schemas/CompletionEntry'}
+          description: What complete offers from this document, for example its title or the names in it
+    FieldText:
+      type: object
+      required: [field, text]
+      properties:
+        field: {$ref: '#/components/schemas/Name'}
+        text: {type: string, maxLength: 1000000}
+    Attribute:
+      type: object
+      required: [field, values]
+      properties:
+        field: {$ref: '#/components/schemas/Name'}
+        values:
+          type: array
+          maxItems: 1000
+          items: {type: string, maxLength: 512}
+          description: The values of a filter field, written as its type says; one at most for number and time
+    Vector:
+      type: object
+      required: [model, values]
+      properties:
+        model: {$ref: '#/components/schemas/Model'}
+        values: {$ref: '#/components/schemas/VectorValues'}
+    CompletionEntry:
+      type: object
+      required: [text]
+      properties:
+        text: {type: string, minLength: 1, maxLength: 200}
+        weight: {type: integer, minimum: 0, maximum: 1000000000, default: 1}
+        aliases:
+          type: array
+          maxItems: 8
+          items: {type: string, minLength: 1, maxLength: 200}
+          description: Other ways to type it, for example the reading of a Japanese name
+    PutResult:
+      type: object
+      required: [created, replaced, unchanged]
+      properties:
+        created: {type: integer}
+        replaced: {type: integer}
+        unchanged: {type: integer}
+    PutVectorsRequest:
+      type: object
+      required: [index, model, vectors]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        model: {$ref: '#/components/schemas/Model'}
+        vectors:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {$ref: '#/components/schemas/KeyVector'}
+    KeyVector:
+      type: object
+      required: [key, values]
+      properties:
+        key: {$ref: '#/components/schemas/Key'}
+        values: {$ref: '#/components/schemas/VectorValues'}
+    PutVectorsResult:
+      type: object
+      required: [set, unknown]
+      properties:
+        set: {type: integer}
+        unknown:
+          type: array
+          items: {$ref: '#/components/schemas/Key'}
+    DeleteDocumentsRequest:
+      type: object
+      required: [index]
+      description: At least one of keys and references
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        keys:
+          type: array
+          minItems: 1
+          maxItems: 10000
+          items: {$ref: '#/components/schemas/Key'}
+        references:
+          type: array
+          minItems: 1
+          maxItems: 1000
+          items: {$ref: '#/components/schemas/Reference'}
+    Deleted:
+      type: object
+      required: [deleted]
+      properties:
+        deleted: {type: integer, format: int64}
+    ListDocumentsRequest:
+      type: object
+      required: [index]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        rebuild: {type: boolean, default: false, description: List the rebuild instead of the index that serves}
+        missing_vector: {type: boolean, default: false, description: Only documents without a vector}
+        after: {$ref: '#/components/schemas/Key'}
+        limit: {type: integer, minimum: 1, maximum: 10000, default: 1000}
+    DocumentList:
+      type: object
+      required: [documents]
+      properties:
+        documents:
+          type: array
+          items: {$ref: '#/components/schemas/ListedDocument'}
+        next: {$ref: '#/components/schemas/Key'}
+      description: next is the after of the next page, absent on the last one
+    ListedDocument:
+      type: object
+      required: [key, put_at]
+      properties:
+        key: {$ref: '#/components/schemas/Key'}
+        put_at: {type: string, format: date-time, description: When the document last changed here}
+    Filter:
+      type: object
+      description: |
+        Exactly one of all, any, not and field. A condition on a field holds one of in, from or to (both of them for a
+        range) and exists. A document without a value in the field meets none of them but exists false.
+      properties:
+        all:
+          type: array
+          maxItems: 1000
+          items: {$ref: '#/components/schemas/Filter'}
+          description: Every one holds; an empty list lets everything through
+        any:
+          type: array
+          maxItems: 1000
+          items: {$ref: '#/components/schemas/Filter'}
+          description: At least one holds; an empty list lets nothing through
+        not: {$ref: '#/components/schemas/Filter'}
+        field: {$ref: '#/components/schemas/Name'}
+        in:
+          type: array
+          maxItems: 50000
+          items: {type: string, maxLength: 512}
+          description: One of the document's values is among these; an empty list lets nothing through
+        from: {type: string, maxLength: 512, description: 'The least value, itself included; number and time only'}
+        to: {type: string, maxLength: 512, description: 'The value the range ends before, itself not included; number and time only'}
+        exists: {type: boolean}
+    TextQuery:
+      type: object
+      required: [text]
+      properties:
+        text:
+          type: string
+          maxLength: 2000
+          description: The words to find. Of more than 64 different ones the first 64 count. A query without a word finds nothing.
+        match:
+          type: string
+          enum: [any, all]
+          default: any
+          description: |
+            any: one of the words is enough, and those with more and rarer words come first. all: every word occurs in
+            the document, in whichever of the fields.
+        phrases:
+          type: array
+          maxItems: 16
+          items: {type: string, minLength: 1, maxLength: 200}
+          description: Each occurs in one field of the document, word after word; their words count for the score as well
+        exclude:
+          type: array
+          maxItems: 16
+          items: {type: string, minLength: 1, maxLength: 200}
+          description: None of these words or phrases occurs in the fields searched
+        prefix:
+          type: boolean
+          default: false
+          description: The last word of text may be the beginning of a word, for searching while the user types
+        typos:
+          type: boolean
+          default: false
+          description: |
+            A word of text that no document let through has as it stands is looked for with one letter wrong, missing,
+            added or swapped with its neighbour. Words of 4 letters or more in the Latin, Cyrillic, Greek, Hebrew and
+            Arabic scripts; words with digits are taken as they are.
+        fields:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: {$ref: '#/components/schemas/FieldWeight'}
+          description: The text fields searched, all of them with weight 1 when absent
+        languages:
+          type: array
+          minItems: 1
+          maxItems: 16
+          items: {$ref: '#/components/schemas/Language'}
+          description: The languages the query may be in, those of the index when absent
+    FieldWeight:
+      type: object
+      required: [field]
+      properties:
+        field: {$ref: '#/components/schemas/Name'}
+        weight: {type: number, format: double, minimum: 0.01, maximum: 100, default: 1}
+    Highlight:
+      type: object
+      properties:
+        fields:
+          type: array
+          minItems: 1
+          maxItems: 8
+          items: {$ref: '#/components/schemas/Name'}
+          description: The fields searched when absent
+        length:
+          type: integer
+          minimum: 20
+          maximum: 10000
+          default: 200
+          description: The greatest length of an excerpt in code points
+        excerpts:
+          type: integer
+          minimum: 1
+          maximum: 10
+          default: 1
+          description: The greatest number of excerpts per field
+    Include:
+      type: string
+      enum: [texts, attributes, references]
+    SearchTextRequest:
+      type: object
+      required: [index, query, filter]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        query: {$ref: '#/components/schemas/TextQuery'}
+        filter: {$ref: '#/components/schemas/Filter'}
+        offset: {type: integer, minimum: 0, maximum: 10000, default: 0}
+        limit: {type: integer, minimum: 0, maximum: 100, default: 10}
+        highlight: {$ref: '#/components/schemas/Highlight'}
+        facets:
+          type: array
+          maxItems: 16
+          items: {$ref: '#/components/schemas/FacetRequest'}
+        include:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/Include'}
+          description: What to give back of each hit besides its key
+    FacetRequest:
+      type: object
+      required: [field]
+      properties:
+        field: {$ref: '#/components/schemas/Name'}
+        limit: {type: integer, minimum: 1, maximum: 1000, default: 10}
+    TextHits:
+      type: object
+      required: [total, hits, facets]
+      properties:
+        total: {type: integer, format: int64, description: All documents found}
+        hits:
+          type: array
+          items: {$ref: '#/components/schemas/TextHit'}
+        facets:
+          type: array
+          items: {$ref: '#/components/schemas/Facet'}
+          description: In the order asked for
+    TextHit:
+      type: object
+      required: [key, score]
+      properties:
+        key: {$ref: '#/components/schemas/Key'}
+        score: {type: number, format: double}
+        highlights:
+          type: array
+          items: {$ref: '#/components/schemas/Excerpt'}
+          description: With highlight, by field in the order asked for, then by position
+        content: {$ref: '#/components/schemas/Content'}
+    Content:
+      type: object
+      description: What include asked for, as it was put
+      properties:
+        language: {$ref: '#/components/schemas/Language'}
+        texts:
+          type: array
+          items: {$ref: '#/components/schemas/FieldText'}
+        attributes:
+          type: array
+          items: {$ref: '#/components/schemas/Attribute'}
+        references:
+          type: array
+          items: {$ref: '#/components/schemas/Reference'}
+    Excerpt:
+      type: object
+      required: [field, start, text, matches]
+      properties:
+        field: {$ref: '#/components/schemas/Name'}
+        start: {type: integer, description: Where the excerpt begins in the field's text}
+        text: {type: string, description: The excerpt as it stands in the field's text}
+        matches:
+          type: array
+          items: {$ref: '#/components/schemas/Range'}
+          description: The words found, in order and apart from each other, as positions in the field's text
+    Range:
+      type: object
+      required: [start, end]
+      properties:
+        start: {type: integer}
+        end: {type: integer, description: The position after the last character}
+    Facet:
+      type: object
+      required: [field, values]
+      properties:
+        field: {$ref: '#/components/schemas/Name'}
+        values:
+          type: array
+          items: {$ref: '#/components/schemas/FacetValue'}
+          description: The greatest counts first, equal ones by value
+    FacetValue:
+      type: object
+      required: [value, count]
+      properties:
+        value: {type: string}
+        count: {type: integer, format: int64, description: Documents found that have the value}
+    SearchVectorsRequest:
+      type: object
+      required: [index, vector, filter]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        vector: {$ref: '#/components/schemas/Vector'}
+        filter: {$ref: '#/components/schemas/Filter'}
+        limit: {type: integer, minimum: 1, maximum: 1000, default: 10}
+        max_distance: {type: number, format: double, description: Leave out documents farther away}
+        exact: {type: boolean, default: false, description: Compare with every document the filter lets through}
+        include:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/Include'}
+          description: What to give back of each hit besides its key
+    VectorHits:
+      type: object
+      required: [hits, exact]
+      properties:
+        hits:
+          type: array
+          items: {$ref: '#/components/schemas/VectorHit'}
+        exact: {type: boolean, description: False when the graph answered and a nearer document may be missing}
+    VectorHit:
+      type: object
+      required: [key, distance]
+      properties:
+        key: {$ref: '#/components/schemas/Key'}
+        distance:
+          type: number
+          format: double
+          description: |
+            The smaller the nearer. cosine: 1 minus the cosine of the angle, 0 to 2. l2: the Euclidean distance.
+            inner_product: minus the inner product.
+        content: {$ref: '#/components/schemas/Content'}
+    SearchHybridRequest:
+      type: object
+      required: [index, query, vector, filter]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        query: {$ref: '#/components/schemas/TextQuery'}
+        vector: {$ref: '#/components/schemas/Vector'}
+        filter: {$ref: '#/components/schemas/Filter'}
+        offset: {type: integer, minimum: 0, maximum: 1000, default: 0}
+        limit: {type: integer, minimum: 1, maximum: 100, default: 10}
+        candidates: {type: integer, minimum: 10, maximum: 1000, default: 100, description: How many documents each search gives to the fusion}
+        fusion: {$ref: '#/components/schemas/Fusion'}
+        highlight: {$ref: '#/components/schemas/Highlight'}
+        include:
+          type: array
+          maxItems: 3
+          items: {$ref: '#/components/schemas/Include'}
+          description: What to give back of each hit besides its key
+    Fusion:
+      type: object
+      properties:
+        method:
+          type: string
+          enum: [rank, score]
+          default: rank
+          description: |
+            rank: reciprocal rank fusion, the sum over the searches of weight / (60 + rank), which needs no tuning.
+            score: the sum over the searches of weight * the score brought to 0..1 between the least and the greatest
+            of its candidates (the distance turned round); better when the weights are tuned on judged queries of the
+            project.
+        text_weight: {type: number, format: double, minimum: 0, maximum: 100, default: 1}
+        vector_weight: {type: number, format: double, minimum: 0, maximum: 100, default: 1}
+    HybridHits:
+      type: object
+      required: [hits, exact]
+      properties:
+        hits:
+          type: array
+          items: {$ref: '#/components/schemas/HybridHit'}
+        exact: {type: boolean, description: False when the graph answered the vector search}
+    HybridHit:
+      type: object
+      required: [key, score]
+      properties:
+        key: {$ref: '#/components/schemas/Key'}
+        score: {type: number, format: double, description: 'The fused score, rounded to nine decimals, equal ones by key'}
+        text_rank: {type: integer, description: 'Place in the text search from 1, absent when it did not find the document'}
+        text_score: {type: number, format: double}
+        vector_rank: {type: integer, description: 'Place in the vector search from 1, absent when it is not among its candidates'}
+        distance: {type: number, format: double}
+        highlights:
+          type: array
+          items: {$ref: '#/components/schemas/Excerpt'}
+        content: {$ref: '#/components/schemas/Content'}
+    CompleteRequest:
+      type: object
+      required: [index, text, filter]
+      properties:
+        index: {$ref: '#/components/schemas/Name'}
+        text: {type: string, minLength: 1, maxLength: 200, description: What has been typed so far}
+        filter: {$ref: '#/components/schemas/Filter'}
+        limit: {type: integer, minimum: 1, maximum: 100, default: 10}
+    Completions:
+      type: object
+      required: [completions]
+      properties:
+        completions:
+          type: array
+          items: {$ref: '#/components/schemas/Completion'}
+    Completion:
+      type: object
+      required: [text, weight]
+      properties:
+        text: {type: string}
+        weight: {type: integer}
     Problem:
       type: object
       required: [type, status, code, retryable]

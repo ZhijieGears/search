@@ -5,4 +5,20 @@ package gen
 // OperationName is the ogen operation name
 type OperationName = string
 
-const ()
+const (
+	AdvanceRebuildOperation  OperationName = "AdvanceRebuild"
+	CancelRebuildOperation   OperationName = "CancelRebuild"
+	CompleteOperation        OperationName = "Complete"
+	CreateIndexOperation     OperationName = "CreateIndex"
+	DeleteDocumentsOperation OperationName = "DeleteDocuments"
+	DropIndexOperation       OperationName = "DropIndex"
+	ListDocumentsOperation   OperationName = "ListDocuments"
+	ListIndexesOperation     OperationName = "ListIndexes"
+	PutDocumentsOperation    OperationName = "PutDocuments"
+	PutVectorsOperation      OperationName = "PutVectors"
+	SearchHybridOperation    OperationName = "SearchHybrid"
+	SearchTextOperation      OperationName = "SearchText"
+	SearchVectorsOperation   OperationName = "SearchVectors"
+	StartRebuildOperation    OperationName = "StartRebuild"
+	SwitchIndexOperation     OperationName = "SwitchIndex"
+)

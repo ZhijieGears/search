@@ -21,24 +21,39 @@ import (
 	"testing"
 
 	gearkit "github.com/ZhijieGears/gearkit/go"
-	"github.com/ZhijieGears/gearkit/go/datapack"
+	"github.com/ZhijieGears/gearkit/go/database/dbtest"
 	"go.yaml.in/yaml/v4"
 
 	"github.com/ZhijieGears/search/internal/casejson"
+	"github.com/ZhijieGears/search/internal/lexdata"
 )
 
-func dataDir(t *testing.T) string {
+// configured gives c a database of its own and the lexical Gear.
+func configured(t testing.TB, c gearkit.Config) (gearkit.Config, dbtest.DB) {
 	t.Helper()
-	dir := t.TempDir()
-	if err := datapack.Install(dir, Manifest); err != nil {
+	c, err := lexdata.Config(c)
+	if err != nil {
 		t.Fatal(err)
 	}
-	return dir
+	db := dbtest.New(t, name, Migrations)
+	c.Database = db.URL
+	return c, db
 }
 
-func serverWith(t *testing.T, dir string, c gearkit.Config) *httptest.Server {
+func gear(t testing.TB, c gearkit.Config) *Gear {
 	t.Helper()
-	h, err := Open(dir, c)
+	g, _, err := New("", c)
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(g.Close)
+	return g
+}
+
+func serverWith(t *testing.T, c gearkit.Config) *httptest.Server {
+	t.Helper()
+	c, _ = configured(t, c)
+	h, err := Handler(gear(t, c))
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -69,7 +84,23 @@ func paths(t *testing.T) map[string]string {
 var batch = map[string]struct {
 	field string
 	item  []string
-}{}
+}{
+	"createIndex":     {},
+	"listIndexes":     {},
+	"dropIndex":       {},
+	"startRebuild":    {},
+	"advanceRebuild":  {},
+	"switchIndex":     {},
+	"cancelRebuild":   {},
+	"putDocuments":    {},
+	"putVectors":      {},
+	"deleteDocuments": {},
+	"listDocuments":   {},
+	"searchText":      {},
+	"searchVectors":   {},
+	"searchHybrid":    {},
+	"complete":        {},
+}
 
 func item(c map[string]any, keys []string) any {
 	if len(keys) == 1 && !strings.Contains(keys[0], ":") {
@@ -161,14 +192,7 @@ func TestManifestListsEveryOperation(t *testing.T) {
 }
 
 func TestServes(t *testing.T) {
-	dir := dataDir(t)
-	if len(paths(t)) == 0 {
-		if _, err := Open(dir, gearkit.Config{}); err == nil {
-			t.Fatal("the Gear starts without any operation in its contract")
-		}
-		return
-	}
-	s := serverWith(t, dir, gearkit.Config{})
+	s := serverWith(t, gearkit.Config{})
 	resp, err := http.Get(s.URL + "/manifest")
 	if err != nil {
 		t.Fatal(err)
@@ -199,7 +223,7 @@ func TestCasesOverHTTP(t *testing.T) {
 	if len(files) == 0 {
 		return
 	}
-	s := serverWith(t, dataDir(t), gearkit.Config{})
+	s := serverWith(t, gearkit.Config{})
 	for _, path := range files {
 		for _, p := range caseProblems(s, paths, readCases(t, path), limits(t, paths)) {
 			t.Error(p)
@@ -215,15 +239,13 @@ var unitCase = map[string]struct{ file, note string }{}
 // (launchpad gears/README.md section 2.5); gearcheck -race runs this under the race detector in CI.
 func TestLazyUnitsLoadOnFirstUse(t *testing.T) {
 	paths, _ := caseFiles(t)
-	dir := dataDir(t)
 	lazy := gearkit.LoadModes()["lazy"]
-	_, units, err := New(dir, lazy)
-	if len(paths) == 0 {
-		return
-	}
+	c, _ := configured(t, lazy)
+	g, units, err := New("", c)
 	if err != nil {
 		t.Fatal(err)
 	}
+	t.Cleanup(g.Close)
 	for _, u := range units.Names() {
 		if _, ok := unitCase[u]; !ok {
 			t.Errorf("load unit %s has no case in unitCase", u)
@@ -242,10 +264,10 @@ func TestLazyUnitsLoadOnFirstUse(t *testing.T) {
 		}
 		lim := limits(t, paths)
 		t.Run(u, func(t *testing.T) {
-			for _, p := range caseProblems(serverWith(t, dir, lazy), paths, f, lim) {
+			for _, p := range caseProblems(serverWith(t, lazy), paths, f, lim) {
 				t.Error(p)
 			}
-			s := serverWith(t, dir, lazy)
+			s := serverWith(t, lazy)
 			var wg sync.WaitGroup
 			problems := make([][]string, 8)
 			for i := range problems {
@@ -277,7 +299,18 @@ func caseProblems(s *httptest.Server, paths map[string]string, f caseFile, limit
 	}
 	if in.field == "" {
 		var out []string
+		setup := casejson.Setup{Dir: filepath.Join("tests", "fixtures"), Post: func(op string, request any) error {
+			code, _, body, err := post(s.URL+paths[op], request)
+			if err == nil && code != http.StatusOK {
+				err = fmt.Errorf("status %d %s", code, body)
+			}
+			return err
+		}}
 		for _, c := range f.Cases {
+			if err := setup.Prepare(c); err != nil {
+				out = append(out, fmt.Sprintf("%s %v: %v", f.Operation, c["note"], err))
+				continue
+			}
 			code, _, body, err := post(s.URL+paths[f.Operation], c["request"])
 			var got map[string]any
 			if err != nil || code != http.StatusOK || casejson.Decode(body, &got) != nil {
@@ -439,7 +472,7 @@ var rejected = []struct {
 }{}
 
 func TestRejectedRequests(t *testing.T) {
-	server := sync.OnceValue(func() *httptest.Server { return serverWith(t, dataDir(t), gearkit.Config{}) })
+	server := sync.OnceValue(func() *httptest.Server { return serverWith(t, gearkit.Config{}) })
 	for _, c := range rejected {
 		code, ct, body, err := post(server().URL+c.path, c.body)
 		var p map[string]any

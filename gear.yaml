@@ -3,7 +3,23 @@ category: B5
 language: go
 license: Apache-2.0
 contract: contract/openapi.yaml
-operations: {}
+operations:
+  createIndex: {call: request}
+  listIndexes: {call: request}
+  dropIndex: {call: request}
+  startRebuild: {call: request}
+  advanceRebuild: {call: request}
+  switchIndex: {call: request}
+  cancelRebuild: {call: request}
+  putDocuments: {call: request}
+  putVectors: {call: request}
+  deleteDocuments: {call: request}
+  listDocuments: {call: request}
+  searchText: {call: request}
+  searchVectors: {call: request}
+  searchHybrid: {call: request}
+  complete: {call: request}
+database: {postgres: 16, extensions: [vector]}
 config:
   type: object
   additionalProperties: false
@@ -11,11 +27,15 @@ config:
     lazy:
       type: array
       items: {type: string}
-      description: Load units loaded on first use instead of at start-up, as path.Match patterns (gearkit's serve --config FILE).
+      description: >-
+        Load units loaded on first use instead of at start-up, as path.Match patterns (gearkit's serve --config FILE):
+        lexical, the Gear that turns Chinese characters into simplified ones and into pinyin. Which of its own units
+        load lazily is its config's lazy, under needs.lexical; search uses its units opencc and pinyin.
     needs:
       type: object
       additionalProperties: false
-      properties: {}
+      properties:
+        lexical: {type: object, description: The config of the lexical Gear, in the shape of its gear.yaml config}
       description: >-
         The configs of the Gears of the needs chain (gear.yaml needs, and theirs), one property per Gear name in the
         shape of that Gear's gear.yaml config; their data and model directories are not here but where setup installs
@@ -25,5 +45,6 @@ models: []
 data: []
 provided: []
 services: []
-needs: []
+needs:
+  - {gear: lexical, major: 0}
 build_tags: []

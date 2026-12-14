@@ -3,16 +3,69 @@ package casejson
 import (
 	"bytes"
 	"encoding/json"
+	"fmt"
 	"maps"
 	"math/big"
+	"os"
+	"path/filepath"
 	"reflect"
 	"slices"
 	"strings"
 )
 
 // NotCompared are the case fields that describe a case, not its result: the request, the batch parameters, the
-// note and where the expected values come from (launchpad gears/README.md section 2.4).
-var NotCompared = []string{"request", "params", "note", "source"}
+// note, where the expected values come from (launchpad gears/README.md section 2.4), and what is in the database before
+// (Setup).
+var NotCompared = []string{"request", "params", "note", "source", "fixture", "given"}
+
+// Setup makes what a case finds in the database: its fixture, a file of tests/fixtures that many cases read and none
+// changes, and then its own given steps.
+type Setup struct {
+	Dir  string
+	Post func(operation string, request any) error
+	done map[string]error
+}
+
+func (s *Setup) Prepare(c map[string]any) error {
+	if name, ok := c["fixture"].(string); ok {
+		if _, ok := s.done[name]; !ok {
+			if s.done == nil {
+				s.done = map[string]error{}
+			}
+			s.done[name] = s.load(name)
+		}
+		if err := s.done[name]; err != nil {
+			return fmt.Errorf("fixture %s: %w", name, err)
+		}
+	}
+	given, _ := c["given"].([]any)
+	return s.steps(given)
+}
+
+func (s *Setup) load(name string) error {
+	b, err := os.ReadFile(filepath.Join(s.Dir, name+".json"))
+	if err != nil {
+		return err
+	}
+	var f struct {
+		Steps []any `json:"steps"`
+	}
+	if err := Decode(b, &f); err != nil {
+		return err
+	}
+	return s.steps(f.Steps)
+}
+
+func (s *Setup) steps(list []any) error {
+	for i, v := range list {
+		step, _ := v.(map[string]any)
+		op, _ := step["operation"].(string)
+		if err := s.Post(op, step["request"]); err != nil {
+			return fmt.Errorf("step %d, %s: %w", i+1, op, err)
+		}
+	}
+	return nil
+}
 
 func Expected(c map[string]any, inputs, echo []string) map[string]any {
 	r := map[string]any{}

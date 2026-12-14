@@ -4,8 +4,20 @@ package gen
 
 import (
 	"context"
+	"io"
 	"net/url"
 	"strings"
+	"time"
+
+	"github.com/go-faster/errors"
+	ht "github.com/ogen-go/ogen/http"
+	"github.com/ogen-go/ogen/otelogen"
+	"github.com/ogen-go/ogen/uri"
+	"go.opentelemetry.io/otel/attribute"
+	"go.opentelemetry.io/otel/codes"
+	"go.opentelemetry.io/otel/metric"
+	semconv "go.opentelemetry.io/otel/semconv/v1.39.0"
+	"go.opentelemetry.io/otel/trace"
 )
 
 func trimTrailingSlashes(u *url.URL) {
@@ -15,6 +27,123 @@ func trimTrailingSlashes(u *url.URL) {
 
 // Invoker invokes operations described by OpenAPI v3 specification.
 type Invoker interface {
+	// AdvanceRebuild invokes advanceRebuild operation.
+	//
+	// Called until remaining is 0. Calls that ran out of time lose only their own batch.
+	//
+	// POST /indexes/rebuild/advance
+	AdvanceRebuild(ctx context.Context, request *AdvanceRebuildRequest) (*RebuildProgress, error)
+	// CancelRebuild invokes cancelRebuild operation.
+	//
+	// Removes the rebuild; the index that serves stays as it is.
+	//
+	// POST /indexes/rebuild/cancel
+	CancelRebuild(ctx context.Context, request *IndexRequest) (*Index, error)
+	// Complete invokes complete operation.
+	//
+	// Offers the completions the documents carry whose text, or one of its words, or one of its aliases
+	// begins with what was typed, compared as searchText compares words but without stems. In an index
+	// with Chinese among its languages, Chinese characters are also found by their pinyin, written out or
+	// by initials (zhongguo, zg, 中guo). The same text carried by several documents is offered once, with
+	// its greatest weight.
+	//
+	// POST /search/complete
+	Complete(ctx context.Context, request *CompleteRequest) (*Completions, error)
+	// CreateIndex invokes createIndex operation.
+	//
+	// Creating an index that exists with the same settings changes nothing; with others it is
+	// search.index_exists.
+	//
+	// POST /indexes/create
+	CreateIndex(ctx context.Context, request *CreateIndexRequest) (*Index, error)
+	// DeleteDocuments invokes deleteDocuments operation.
+	//
+	// By reference it deletes every document that carries one of the references, however many there are:
+	// the way to remove what belongs to one document or one person.
+	//
+	// POST /documents/delete
+	DeleteDocuments(ctx context.Context, request *DeleteDocumentsRequest) (*Deleted, error)
+	// DropIndex invokes dropIndex operation.
+	//
+	// Removes an index with everything in it.
+	//
+	// POST /indexes/drop
+	DropIndex(ctx context.Context, request *IndexRequest) (*Dropped, error)
+	// ListDocuments invokes listDocuments operation.
+	//
+	// For whoever operates the index, so without a filter. In the order of the keys' code points.
+	//
+	// POST /documents/list
+	ListDocuments(ctx context.Context, request *ListDocumentsRequest) (*DocumentList, error)
+	// ListIndexes invokes listIndexes operation.
+	//
+	// Lists the indexes by name, for whoever operates them.
+	//
+	// POST /indexes/list
+	ListIndexes(ctx context.Context, request *ListIndexesRequest) (*IndexList, error)
+	// PutDocuments invokes putDocuments operation.
+	//
+	// A document is replaced as a whole, except that one put without a vector keeps the vector it has as
+	// long as its texts stay the same; with other texts the old vector is removed, since it would stand
+	// for what the document no longer says. Putting the same document again changes nothing. No key may
+	// come twice in one request.
+	//
+	// POST /documents/put
+	PutDocuments(ctx context.Context, request *PutDocumentsRequest) (*PutResult, error)
+	// PutVectors invokes putVectors operation.
+	//
+	// The vectors go to the index and to its rebuild, whichever holds vectors of the named model.
+	//
+	// POST /documents/put-vectors
+	PutVectors(ctx context.Context, request *PutVectorsRequest) (*PutVectorsResult, error)
+	// SearchHybrid invokes searchHybrid operation.
+	//
+	// Both searches run under the same filter and each gives its first documents (candidates); a document
+	// found by only one of them counts with that one alone.
+	//
+	// POST /search/hybrid
+	SearchHybrid(ctx context.Context, request *SearchHybridRequest) (*HybridHits, error)
+	// SearchText invokes searchText operation.
+	//
+	// Words are compared after normalisation (compatibility forms, width, case, accents) and reduced to
+	// their stem in the language of the document, where the language has a stemmer here. Text in Chinese
+	// characters, kana, hangul and the scripts of South-East Asia that write no spaces is compared by
+	// pairs of neighbouring characters, so that any part of a word is found.
+	//
+	// The score is BM25 (k1 1.2, b 0.75) with the field weights applied to the word counts and lengths
+	// before saturation (BM25F), and the word statistics taken from the documents the filter lets through.
+	// It compares hits of one answer, not of two. Scores are rounded to six decimals and equal ones are
+	// ordered by key, so the order is total and pages follow on from each other as long as the index does
+	// not change.
+	//
+	// POST /search/text
+	SearchText(ctx context.Context, request *SearchTextRequest) (*TextHits, error)
+	// SearchVectors invokes searchVectors operation.
+	//
+	// Approximate with an HNSW graph when the index is large and the filter lets much of it through, exact
+	// otherwise; exact says which it was. It never answers fewer hits than asked for while the filter lets
+	// more documents with a vector through.
+	//
+	// POST /search/vectors
+	SearchVectors(ctx context.Context, request *SearchVectorsRequest) (*VectorHits, error)
+	// StartRebuild invokes startRebuild operation.
+	//
+	// For new settings (languages, text or filter fields, another embedding model or dimension), and for
+	// an index whose outdated is true. Searches go on on the old one. From here on putDocuments,
+	// putVectors and deleteDocuments write to both, and advanceRebuild copies what was there before.
+	// Vectors are copied when the model, dimensions and distance stay the same; for another model put them
+	// with putVectors (listDocuments tells which are missing). Values of text and filter fields that the
+	// old settings did not have come with the next putDocuments of their documents.
+	//
+	// POST /indexes/rebuild/start
+	StartRebuild(ctx context.Context, request *StartRebuildRequest) (*Index, error)
+	// SwitchIndex invokes switchIndex operation.
+	//
+	// Search.rebuild_incomplete while documents are left to copy, or while documents that have a vector in
+	// the old index have none in the new one, unless accept_missing_vectors is true.
+	//
+	// POST /indexes/rebuild/switch
+	SwitchIndex(ctx context.Context, request *SwitchIndexRequest) (*Index, error)
 }
 
 // Client implements OAS client.
@@ -54,4 +183,1276 @@ func (c *Client) requestURL(ctx context.Context) *url.URL {
 		return c.serverURL
 	}
 	return u
+}
+
+// AdvanceRebuild invokes advanceRebuild operation.
+//
+// Called until remaining is 0. Calls that ran out of time lose only their own batch.
+//
+// POST /indexes/rebuild/advance
+func (c *Client) AdvanceRebuild(ctx context.Context, request *AdvanceRebuildRequest) (*RebuildProgress, error) {
+	res, err := c.sendAdvanceRebuild(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendAdvanceRebuild(ctx context.Context, request *AdvanceRebuildRequest) (res *RebuildProgress, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("advanceRebuild"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/indexes/rebuild/advance"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, AdvanceRebuildOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/indexes/rebuild/advance"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeAdvanceRebuildRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeAdvanceRebuildResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CancelRebuild invokes cancelRebuild operation.
+//
+// Removes the rebuild; the index that serves stays as it is.
+//
+// POST /indexes/rebuild/cancel
+func (c *Client) CancelRebuild(ctx context.Context, request *IndexRequest) (*Index, error) {
+	res, err := c.sendCancelRebuild(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendCancelRebuild(ctx context.Context, request *IndexRequest) (res *Index, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("cancelRebuild"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/indexes/rebuild/cancel"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CancelRebuildOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/indexes/rebuild/cancel"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCancelRebuildRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCancelRebuildResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// Complete invokes complete operation.
+//
+// Offers the completions the documents carry whose text, or one of its words, or one of its aliases
+// begins with what was typed, compared as searchText compares words but without stems. In an index
+// with Chinese among its languages, Chinese characters are also found by their pinyin, written out or
+// by initials (zhongguo, zg, 中guo). The same text carried by several documents is offered once, with
+// its greatest weight.
+//
+// POST /search/complete
+func (c *Client) Complete(ctx context.Context, request *CompleteRequest) (*Completions, error) {
+	res, err := c.sendComplete(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendComplete(ctx context.Context, request *CompleteRequest) (res *Completions, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("complete"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/search/complete"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CompleteOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/search/complete"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCompleteRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCompleteResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// CreateIndex invokes createIndex operation.
+//
+// Creating an index that exists with the same settings changes nothing; with others it is
+// search.index_exists.
+//
+// POST /indexes/create
+func (c *Client) CreateIndex(ctx context.Context, request *CreateIndexRequest) (*Index, error) {
+	res, err := c.sendCreateIndex(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendCreateIndex(ctx context.Context, request *CreateIndexRequest) (res *Index, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("createIndex"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/indexes/create"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, CreateIndexOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/indexes/create"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeCreateIndexRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeCreateIndexResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DeleteDocuments invokes deleteDocuments operation.
+//
+// By reference it deletes every document that carries one of the references, however many there are:
+// the way to remove what belongs to one document or one person.
+//
+// POST /documents/delete
+func (c *Client) DeleteDocuments(ctx context.Context, request *DeleteDocumentsRequest) (*Deleted, error) {
+	res, err := c.sendDeleteDocuments(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendDeleteDocuments(ctx context.Context, request *DeleteDocumentsRequest) (res *Deleted, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("deleteDocuments"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/documents/delete"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DeleteDocumentsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/documents/delete"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeDeleteDocumentsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeDeleteDocumentsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// DropIndex invokes dropIndex operation.
+//
+// Removes an index with everything in it.
+//
+// POST /indexes/drop
+func (c *Client) DropIndex(ctx context.Context, request *IndexRequest) (*Dropped, error) {
+	res, err := c.sendDropIndex(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendDropIndex(ctx context.Context, request *IndexRequest) (res *Dropped, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("dropIndex"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/indexes/drop"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, DropIndexOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/indexes/drop"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeDropIndexRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeDropIndexResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListDocuments invokes listDocuments operation.
+//
+// For whoever operates the index, so without a filter. In the order of the keys' code points.
+//
+// POST /documents/list
+func (c *Client) ListDocuments(ctx context.Context, request *ListDocumentsRequest) (*DocumentList, error) {
+	res, err := c.sendListDocuments(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendListDocuments(ctx context.Context, request *ListDocumentsRequest) (res *DocumentList, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listDocuments"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/documents/list"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListDocumentsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/documents/list"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeListDocumentsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListDocumentsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// ListIndexes invokes listIndexes operation.
+//
+// Lists the indexes by name, for whoever operates them.
+//
+// POST /indexes/list
+func (c *Client) ListIndexes(ctx context.Context, request *ListIndexesRequest) (*IndexList, error) {
+	res, err := c.sendListIndexes(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendListIndexes(ctx context.Context, request *ListIndexesRequest) (res *IndexList, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("listIndexes"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/indexes/list"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, ListIndexesOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/indexes/list"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeListIndexesRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeListIndexesResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PutDocuments invokes putDocuments operation.
+//
+// A document is replaced as a whole, except that one put without a vector keeps the vector it has as
+// long as its texts stay the same; with other texts the old vector is removed, since it would stand
+// for what the document no longer says. Putting the same document again changes nothing. No key may
+// come twice in one request.
+//
+// POST /documents/put
+func (c *Client) PutDocuments(ctx context.Context, request *PutDocumentsRequest) (*PutResult, error) {
+	res, err := c.sendPutDocuments(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendPutDocuments(ctx context.Context, request *PutDocumentsRequest) (res *PutResult, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("putDocuments"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/documents/put"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PutDocumentsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/documents/put"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePutDocumentsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePutDocumentsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// PutVectors invokes putVectors operation.
+//
+// The vectors go to the index and to its rebuild, whichever holds vectors of the named model.
+//
+// POST /documents/put-vectors
+func (c *Client) PutVectors(ctx context.Context, request *PutVectorsRequest) (*PutVectorsResult, error) {
+	res, err := c.sendPutVectors(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendPutVectors(ctx context.Context, request *PutVectorsRequest) (res *PutVectorsResult, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("putVectors"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/documents/put-vectors"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, PutVectorsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/documents/put-vectors"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodePutVectorsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodePutVectorsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SearchHybrid invokes searchHybrid operation.
+//
+// Both searches run under the same filter and each gives its first documents (candidates); a document
+// found by only one of them counts with that one alone.
+//
+// POST /search/hybrid
+func (c *Client) SearchHybrid(ctx context.Context, request *SearchHybridRequest) (*HybridHits, error) {
+	res, err := c.sendSearchHybrid(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendSearchHybrid(ctx context.Context, request *SearchHybridRequest) (res *HybridHits, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("searchHybrid"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/search/hybrid"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SearchHybridOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/search/hybrid"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSearchHybridRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSearchHybridResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SearchText invokes searchText operation.
+//
+// Words are compared after normalisation (compatibility forms, width, case, accents) and reduced to
+// their stem in the language of the document, where the language has a stemmer here. Text in Chinese
+// characters, kana, hangul and the scripts of South-East Asia that write no spaces is compared by
+// pairs of neighbouring characters, so that any part of a word is found.
+//
+// The score is BM25 (k1 1.2, b 0.75) with the field weights applied to the word counts and lengths
+// before saturation (BM25F), and the word statistics taken from the documents the filter lets through.
+// It compares hits of one answer, not of two. Scores are rounded to six decimals and equal ones are
+// ordered by key, so the order is total and pages follow on from each other as long as the index does
+// not change.
+//
+// POST /search/text
+func (c *Client) SearchText(ctx context.Context, request *SearchTextRequest) (*TextHits, error) {
+	res, err := c.sendSearchText(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendSearchText(ctx context.Context, request *SearchTextRequest) (res *TextHits, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("searchText"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/search/text"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SearchTextOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/search/text"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSearchTextRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSearchTextResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SearchVectors invokes searchVectors operation.
+//
+// Approximate with an HNSW graph when the index is large and the filter lets much of it through, exact
+// otherwise; exact says which it was. It never answers fewer hits than asked for while the filter lets
+// more documents with a vector through.
+//
+// POST /search/vectors
+func (c *Client) SearchVectors(ctx context.Context, request *SearchVectorsRequest) (*VectorHits, error) {
+	res, err := c.sendSearchVectors(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendSearchVectors(ctx context.Context, request *SearchVectorsRequest) (res *VectorHits, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("searchVectors"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/search/vectors"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SearchVectorsOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/search/vectors"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSearchVectorsRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSearchVectorsResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// StartRebuild invokes startRebuild operation.
+//
+// For new settings (languages, text or filter fields, another embedding model or dimension), and for
+// an index whose outdated is true. Searches go on on the old one. From here on putDocuments,
+// putVectors and deleteDocuments write to both, and advanceRebuild copies what was there before.
+// Vectors are copied when the model, dimensions and distance stay the same; for another model put them
+// with putVectors (listDocuments tells which are missing). Values of text and filter fields that the
+// old settings did not have come with the next putDocuments of their documents.
+//
+// POST /indexes/rebuild/start
+func (c *Client) StartRebuild(ctx context.Context, request *StartRebuildRequest) (*Index, error) {
+	res, err := c.sendStartRebuild(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendStartRebuild(ctx context.Context, request *StartRebuildRequest) (res *Index, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("startRebuild"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/indexes/rebuild/start"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, StartRebuildOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/indexes/rebuild/start"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeStartRebuildRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeStartRebuildResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
+}
+
+// SwitchIndex invokes switchIndex operation.
+//
+// Search.rebuild_incomplete while documents are left to copy, or while documents that have a vector in
+// the old index have none in the new one, unless accept_missing_vectors is true.
+//
+// POST /indexes/rebuild/switch
+func (c *Client) SwitchIndex(ctx context.Context, request *SwitchIndexRequest) (*Index, error) {
+	res, err := c.sendSwitchIndex(ctx, request)
+	return res, err
+}
+
+func (c *Client) sendSwitchIndex(ctx context.Context, request *SwitchIndexRequest) (res *Index, err error) {
+	otelAttrs := []attribute.KeyValue{
+		otelogen.OperationID("switchIndex"),
+		semconv.HTTPRequestMethodKey.String("POST"),
+		semconv.URLTemplateKey.String("/indexes/rebuild/switch"),
+	}
+	otelAttrs = append(otelAttrs, c.cfg.Attributes...)
+
+	// Run stopwatch.
+	startTime := time.Now()
+	defer func() {
+		// Use floating point division here for higher precision (instead of Millisecond method).
+		elapsedDuration := time.Since(startTime)
+		c.duration.Record(ctx, float64(elapsedDuration)/float64(time.Millisecond), metric.WithAttributes(otelAttrs...))
+	}()
+
+	// Increment request counter.
+	c.requests.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+
+	// Start a span for this request.
+	ctx, span := c.cfg.Tracer.Start(ctx, SwitchIndexOperation,
+		trace.WithAttributes(otelAttrs...),
+		clientSpanKind,
+	)
+	// Track stage for error reporting.
+	var stage string
+	defer func() {
+		if err != nil {
+			span.RecordError(err)
+			span.SetStatus(codes.Error, stage)
+			c.errors.Add(ctx, 1, metric.WithAttributes(otelAttrs...))
+		}
+		span.End()
+	}()
+
+	stage = "BuildURL"
+	u := uri.Clone(c.requestURL(ctx))
+	var pathParts [1]string
+	pathParts[0] = "/indexes/rebuild/switch"
+	uri.AddPathParts(u, pathParts[:]...)
+
+	stage = "EncodeRequest"
+	r, err := ht.NewRequest(ctx, "POST", u)
+	if err != nil {
+		return res, errors.Wrap(err, "create request")
+	}
+	if err := encodeSwitchIndexRequest(request, r); err != nil {
+		return res, errors.Wrap(err, "encode request")
+	}
+
+	stage = "SendRequest"
+	resp, err := c.cfg.Client.Do(r)
+	if err != nil {
+		return res, errors.Wrap(err, "do request")
+	}
+	body := resp.Body
+	defer func() {
+		// Drain the body to EOF before closing, so the underlying
+		// connection can be reused by the Transport regardless of the
+		// response status code. See https://github.com/ogen-go/ogen/issues/1670.
+		_, _ = io.Copy(io.Discard, body)
+		_ = body.Close()
+	}()
+
+	stage = "DecodeResponse"
+	result, err := decodeSwitchIndexResponse(resp)
+	if err != nil {
+		return res, errors.Wrap(err, "decode response")
+	}
+
+	return result, nil
 }
