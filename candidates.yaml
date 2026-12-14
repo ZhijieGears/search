@@ -1,5 +1,9 @@
 # The record of launchpad gears/README.md section 2.3, in the fields of devkit's README (candidates.yaml).
 lang: go
+load:
+  all: {ns: [97381874], mem: [8273696]}
+  units:
+    - {unit: lexical, ns: [85903284], cpu: [112701000], mem: [8191544]}
 functions:
   "多语言全文检索：按语言分词、高亮、分面":
     - part: 分词与归一
@@ -72,8 +76,8 @@ functions:
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
       rewrite: {condition: flawed, why: "数据库自带的排序不看词有多稀少；现成的 BM25 要么是要重启数据库的扩展或不能用的许可，要么把索引放到数据库之外；没有一个只用看得见的文档算词的统计，过滤之后的分数都透露隐藏文档里的词频"}
       candidates:
-        - {own: true, lang: go, uses: [PostgreSQL 16 到 18 的 tsvector 与 GIN, github.com/jackc/pgx/v5 v5.13.0], cases: 70/70}
-        - {name: "PostgreSQL 全文检索", project: https://www.postgresql.org/docs/18/textsearch.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-11-12", commits: 3446, license_use: project, deploy: "数据库自带", vulns: "none"}, cases: 70/70, why: "ts_rank 不看词有多稀少，也不看平均长度：同样的词、同样的文档，相关性明显低于 BM25（README 的“相关性”）；每个匹配的文档要读出 tsvector 才能算分"}
+        - {own: true, lang: go, uses: [PostgreSQL 16 到 18 的 tsvector 与 GIN, github.com/jackc/pgx/v5 v5.13.0], cases: 70/70, ns: [18008985, 22732618], cpu: [1187114, 1336614], alloc: [564769, 564758], mem: [573648]}
+        - {name: "PostgreSQL 全文检索", project: https://www.postgresql.org/docs/18/textsearch.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-11-12", commits: 3446, license_use: project, deploy: "数据库自带", vulns: "none"}, cases: 70/70, ns: [73417550, 71887402], cpu: [258514, 247971], alloc: [64912, 64911], mem: [560960], why: "ts_rank 不看词有多稀少，也不看平均长度：同样的词、同样的文档，相关性明显低于 BM25（README 的“相关性”）；每个匹配的文档要读出 tsvector 才能算分"}
         - {name: "pg_textsearch", project: https://github.com/timescale/pg_textsearch, version: "1.6.1", lang: c_cpp, license: "PostgreSQL", fit: {extras: "Block-Max WAND 只算前几名、并行建索引", released: "2026-12-05", commits: 324, license_use: project, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库；只支持 PostgreSQL 17 到 19", vulns: "none"}, out: deploy, why: "不支持 PostgreSQL 16；客户的数据库上只能假定有 pgvector，装它要改配置、重启。过滤在排序之后，词的统计取自全部文档：分数透露隐藏文档里的词频；没有总数与分面。许可宽松、Block-Max WAND 取前几名快，项目能自己装扩展、又不按权限过滤时值得再比"}
         - {name: "ParadeDB", project: https://github.com/paradedb/paradedb, version: "0.27.2", lang: rust, license: "AGPL-3.0", fit: {extras: "tantivy 的全部查询、索引里的分面与聚合、高亮", released: "2026-12-10", commits: 1915, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "AGPL-3.0，不能随项目交付；词的统计同样取自全部文档"}
         - {name: "VectorChord-bm25", project: https://github.com/supervc-stack/VectorChord-bm25, version: "0.3.0", lang: rust, license: "AGPL-3.0 OR Elastic-2.0", fit: {extras: "Block-WeakAnd 只算前几名", released: "2025-12-15", commits: 17, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "两种许可都不能用于随项目交付的产品；只有排序，没有布尔条件与分面"}
@@ -142,9 +146,9 @@ functions:
         new: [pgvectorscale, VectorChord, LanceDB, sqlite-vec, DiskANN, pgContext, pg_turbovec]
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
       candidates:
-        - {own: true, lang: go, uses: [pgvector 1.0.0 的 HNSW 与迭代扫描], cases: 45/45}
-        - {name: "pgvector 的 IVFFlat", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured], fit: {extras: "建得快、索引小", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, why: "要在有代表性的数据之后才能建，数据分布变了要重建，空索引开始逐批写入的用法用不了；带窄的过滤时同样要改成逐个比较才不漏（只靠列表、默认读 4 个时 45 个用例过 39 个），宽的过滤要读一半的列表"}
-        - {name: "pgvector 逐个比较", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, why: "就是所选实现在过滤放过得少时用的那一半；放过的多时每次都比较全部"}
+        - {own: true, lang: go, uses: [pgvector 1.0.0 的 HNSW 与迭代扫描], cases: 45/45, ns: [6378304, 6046552], cpu: [393889, 381839], alloc: [87857, 87858], mem: [493848]}
+        - {name: "pgvector 的 IVFFlat", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured], fit: {extras: "建得快、索引小", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, ns: [86486437, 87088924], cpu: [346444, 350778], alloc: [70630, 70629], mem: [511888], why: "要在有代表性的数据之后才能建，数据分布变了要重建，空索引开始逐批写入的用法用不了；带窄的过滤时同样要改成逐个比较才不漏（只靠列表、默认读 4 个时 45 个用例过 39 个），宽的过滤要读一半的列表"}
+        - {name: "pgvector 逐个比较", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, ns: [50875995, 44858024], cpu: [219889, 206667], alloc: [39830, 39830], mem: [501136], why: "就是所选实现在过滤放过得少时用的那一半；放过的多时每次都比较全部"}
         - {name: "pgvectorscale", project: https://github.com/timescale/pgvectorscale, version: "0.9.1", lang: rust, license: "PostgreSQL", fit: {extras: "磁盘上的图（StreamingDiskANN）、二值量化", released: "2026-09-04", commits: 16, license_use: project, deploy: "数据库的扩展，在 pgvector 之外再装一个", vulns: "none"}, out: deploy, why: "客户的数据库上只能假定有 pgvector；按标签过滤要标签是一小组整数，几千个权限范围放不进。一个索引几千万个向量、内存放不下图时值得再比"}
         - {name: "VectorChord", project: https://github.com/supervc-stack/VectorChord, version: "1.1.1", lang: rust, license: "AGPL-3.0 OR Elastic-2.0", fit: {extras: "RaBitQ 量化的 IVF，亿级", released: "2026-02-28", commits: 37, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "两种许可都不能用于随项目交付的产品"}
         - {name: "pgContext", project: https://github.com/Evokoa/pgContext, version: "0.3.0", lang: rust, license: "Apache-2.0", fit: {extras: "带过滤的 HNSW", released: "2026-08-15", commits: 129, license_use: project, deploy: "数据库的扩展，PostgreSQL 17、18", vulns: "none"}, out: deploy, why: "图里边走边过滤，正是 pgvector 缺的；不支持 16、要装扩展，版本还在 0.3"}

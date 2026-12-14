@@ -1,0 +1,36 @@
+# power profile: performance (was performance)
+# go version go1.27.5 linux/amd64; 12th Gen Intel(R) Core(TM) i5-12450H; 7.0.0-42-generic
+# commit 622df22; 2026-12-14T06:02:43Z
+# parts: 全文检索、相关性与分面, 向量近邻检索; load: true; round 2 of 2
+goos: linux
+goarch: amd64
+pkg: github.com/ZhijieGears/search/bench/compare
+cpu: 12th Gen Intel(R) Core(TM) i5-12450H
+BenchmarkParts/全文检索、相关性与分面/c0-12                            	       1	    564701 B/value	      2169 allocs/value	   1338000 cpu-ns/value	  22732618 ns/value
+BenchmarkParts/全文检索、相关性与分面/c0-12                            	       1	    564852 B/value	      2169 allocs/value	   1336614 cpu-ns/value	  22207977 ns/value
+BenchmarkParts/全文检索、相关性与分面/c0-12                            	       1	    564804 B/value	      2169 allocs/value	   1323343 cpu-ns/value	  22839810 ns/value
+BenchmarkParts/全文检索、相关性与分面/c0-12                            	       1	    564683 B/value	      2169 allocs/value	   1216443 cpu-ns/value	  20520922 ns/value
+BenchmarkParts/全文检索、相关性与分面/c0-12                            	       1	    564758 B/value	      2169 allocs/value	   1400743 cpu-ns/value	  23891693 ns/value
+BenchmarkParts/全文检索、相关性与分面/c1-12                            	       1	     64988 B/value	       569.6 allocs/value	    269114 cpu-ns/value	  77411330 ns/value
+BenchmarkParts/全文检索、相关性与分面/c1-12                            	       1	     64835 B/value	       569.5 allocs/value	    268657 cpu-ns/value	  93385383 ns/value
+BenchmarkParts/全文检索、相关性与分面/c1-12                            	       1	     64911 B/value	       569.6 allocs/value	    247971 cpu-ns/value	  71887402 ns/value
+BenchmarkParts/全文检索、相关性与分面/c1-12                            	       1	     64835 B/value	       569.5 allocs/value	    246829 cpu-ns/value	  71251921 ns/value
+BenchmarkParts/全文检索、相关性与分面/c1-12                            	       1	     64945 B/value	       569.6 allocs/value	    216157 cpu-ns/value	  70476991 ns/value
+BenchmarkParts/向量近邻检索/c0-12                                 	       4	     87889 B/value	      1272 allocs/value	    380456 cpu-ns/value	   6211908 ns/value
+BenchmarkParts/向量近邻检索/c0-12                                 	       4	     87845 B/value	      1272 allocs/value	    388489 cpu-ns/value	   6372900 ns/value
+BenchmarkParts/向量近邻检索/c0-12                                 	       4	     87852 B/value	      1272 allocs/value	    381839 cpu-ns/value	   6039456 ns/value
+BenchmarkParts/向量近邻检索/c0-12                                 	       4	     87913 B/value	      1272 allocs/value	    360022 cpu-ns/value	   6046552 ns/value
+BenchmarkParts/向量近邻检索/c0-12                                 	       4	     87858 B/value	      1272 allocs/value	    382533 cpu-ns/value	   6042623 ns/value
+BenchmarkParts/向量近邻检索/c1-12                                 	       1	     70629 B/value	       683.2 allocs/value	    295756 cpu-ns/value	  87088924 ns/value
+BenchmarkParts/向量近邻检索/c1-12                                 	       1	     70628 B/value	       683.2 allocs/value	    398778 cpu-ns/value	  97013091 ns/value
+BenchmarkParts/向量近邻检索/c1-12                                 	       1	     70679 B/value	       683.2 allocs/value	    350778 cpu-ns/value	  88512318 ns/value
+BenchmarkParts/向量近邻检索/c1-12                                 	       1	     70679 B/value	       683.2 allocs/value	    379689 cpu-ns/value	  85890897 ns/value
+BenchmarkParts/向量近邻检索/c1-12                                 	       1	     70628 B/value	       683.2 allocs/value	    307911 cpu-ns/value	  83556025 ns/value
+BenchmarkParts/向量近邻检索/c2-12                                 	       1	     39829 B/value	       405.9 allocs/value	    206667 cpu-ns/value	  44858024 ns/value
+BenchmarkParts/向量近邻检索/c2-12                                 	       1	     39881 B/value	       406.0 allocs/value	    181489 cpu-ns/value	  46858536 ns/value
+BenchmarkParts/向量近邻检索/c2-12                                 	       1	     39830 B/value	       405.9 allocs/value	    233378 cpu-ns/value	  44941383 ns/value
+BenchmarkParts/向量近邻检索/c2-12                                 	       1	     39830 B/value	       405.9 allocs/value	    212933 cpu-ns/value	  44077148 ns/value
+BenchmarkParts/向量近邻检索/c2-12                                 	       1	     39881 B/value	       406.0 allocs/value	    191844 cpu-ns/value	  43848893 ns/value
+PASS
+ok  	github.com/ZhijieGears/search/bench/compare	131.887s
+# other programs used 2.65 cores during the round
