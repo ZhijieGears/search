@@ -1,0 +1,46 @@
+# go run ./relevance in bench/, 2026-12-14, PostgreSQL 18.7 with pgvector 1.0.0 in a container of 1 GB. cz is CMRC 2018 (3251 paragraphs, 2227 questions) in the Chinese of MIRACL,
+# cj JSQuAD (1145 paragraphs, 2221 questions) in 60,000 documents of its Japanese, the others are MIRACL with hard negatives (mteb/MIRACLRetrievalHardNegatives) in that language.
+# The machine was busy with other programs, so the times show only the order of size.
+
+cz: 84560 documents, 2227 queries with judgements
+PostgreSQL 全文检索（自带的配置，ts_rank）	nDCG@10 0.1489	R@100 0.1985	(not a measurement: loaded in 8 s, query median 0.2 ms, 95% 0.5 ms)
+PostgreSQL 全文检索（自己写的词，ts_rank）	nDCG@10 0.7329	R@100 0.9344	(not a measurement: loaded in 62 s, query median 174.5 ms, 95% 667.2 ms)
+bleve（它的语言分析器，BM25）	nDCG@10 0.7899	R@100 0.9708	(not a measurement: loaded in 36 s, query median 1.4 ms, 95% 6.7 ms)
+内存里的 BM25：成对的字	nDCG@10 0.8580	R@100 0.9749	(not a measurement: loaded in 5 s, query median 3.3 ms, 95% 16.7 ms)
+内存里的 BM25：词典分词（jieba、MeCab）	nDCG@10 0.8592	R@100 0.9641	(not a measurement: loaded in 11 s, query median 50.5 ms, 95% 77.4 ms)
+内存里的 BM25：词典分词加成对的字	nDCG@10 0.8829	R@100 0.9820	(not a measurement: loaded in 14 s, query median 58.5 ms, 95% 97.4 ms)
+自己写	nDCG@10 0.8837	R@100 0.9825	(not a measurement: loaded in 36 s, query median 58.3 ms, 95% 101.3 ms)
+
+zh: 81309 documents, 393 queries with judgements
+PostgreSQL 全文检索（自带的配置，ts_rank）	nDCG@10 0.0010	R@100 0.0167	(not a measurement: loaded in 5 s, query median 0.1 ms, 95% 0.3 ms)
+PostgreSQL 全文检索（自己写的词，ts_rank）	nDCG@10 0.1426	R@100 0.6692	(not a measurement: loaded in 71 s, query median 105.4 ms, 95% 369.5 ms)
+bleve（它的语言分析器，BM25）	nDCG@10 0.0811	R@100 0.5209	(not a measurement: loaded in 32 s, query median 1.6 ms, 95% 5.7 ms)
+内存里的 BM25：成对的字	nDCG@10 0.1549	R@100 0.6041	(not a measurement: loaded in 5 s, query median 3.1 ms, 95% 13.4 ms)
+内存里的 BM25：词典分词（jieba、MeCab）	nDCG@10 0.1610	R@100 0.6288	(not a measurement: loaded in 9 s, query median 16.4 ms, 95% 66.9 ms)
+内存里的 BM25：词典分词加成对的字	nDCG@10 0.1602	R@100 0.6052	(not a measurement: loaded in 14 s, query median 22.3 ms, 95% 84.0 ms)
+自己写	nDCG@10 0.2314	R@100 0.7588	(not a measurement: loaded in 29 s, query median 66.2 ms, 95% 117.8 ms)
+
+ko: 43293 documents, 213 queries with judgements
+PostgreSQL 全文检索（自带的配置，ts_rank）	nDCG@10 0.2606	R@100 0.5245	(not a measurement: loaded in 118 s, query median 6.3 ms, 95% 75.2 ms)
+PostgreSQL 全文检索（自己写的词，ts_rank）	nDCG@10 0.3656	R@100 0.7689	(not a measurement: loaded in 157 s, query median 714.5 ms, 95% 1400.8 ms)
+bleve（它的语言分析器，BM25）	nDCG@10 0.2745	R@100 0.5427	(not a measurement: loaded in 10 s, query median 0.3 ms, 95% 2.0 ms)
+内存里的 BM25：成对的字	nDCG@10 0.4092	R@100 0.8197	(not a measurement: loaded in 2 s, query median 5.7 ms, 95% 22.8 ms)
+自己写	nDCG@10 0.4352	R@100 0.8377	(not a measurement: loaded in 16 s, query median 63.0 ms, 95% 114.5 ms)
+
+de: 71277 documents, 305 queries with judgements
+PostgreSQL 全文检索（自带的配置，ts_rank）	nDCG@10 0.0897	R@100 0.5099	(not a measurement: loaded in 7 s, query median 35.7 ms, 95% 242.8 ms)
+PostgreSQL 全文检索（自己写的词，ts_rank）	nDCG@10 0.0798	R@100 0.4302	(not a measurement: loaded in 21 s, query median 343.9 ms, 95% 833.0 ms)
+bleve（它的语言分析器，BM25）	nDCG@10 0.0905	R@100 0.5834	(not a measurement: loaded in 15 s, query median 0.9 ms, 95% 5.8 ms)
+自己写	nDCG@10 0.1746	R@100 0.6569	(not a measurement: loaded in 18 s, query median 56.5 ms, 95% 101.6 ms)
+
+cj: 61145 documents, 2221 queries with judgements
+bleve（它的语言分析器，BM25）	nDCG@10 0.8886	R@100 0.9730	(not a measurement: loaded in 17 s, query median 10.5 ms, 95% 31.9 ms)
+自己写	nDCG@10 0.9116	R@100 0.9779	(not a measurement: loaded in 41 s, query median 103.4 ms, 95% 208.2 ms)
+
+en: 178768 documents, 799 queries with judgements
+PostgreSQL 全文检索（自带的配置，ts_rank）	nDCG@10 0.1419	R@100 0.7288	(not a measurement: loaded in 18 s, query median 94.4 ms, 95% 357.7 ms)
+bleve（它的语言分析器，BM25）	nDCG@10 0.1093	R@100 0.7086	(not a measurement: loaded in 17 s, query median 1.2 ms, 95% 4.4 ms)
+自己写	nDCG@10 0.2989	R@100 0.8611	(not a measurement: loaded in 42 s, query median 112.5 ms, 95% 166.9 ms)
+
+th: 116649 documents, 733 queries with judgements
+自己写	nDCG@10 0.4621	R@100 0.8870	(not a measurement: loaded in 102 s, query median 433.2 ms, 95% 889.2 ms)

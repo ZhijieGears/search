@@ -1,3 +1,20 @@
-# The same collection (de) before and after common words stopped finding documents (searchText of contract/openapi.yaml). The machine was busy with other programs; the times show only the order of size.
-before: 自己写	nDCG@10 0.1717	R@100 0.6436	(not a measurement: loaded in 21 s, query median 321.6 ms, 95% 647.7 ms)
-after:  自己写	nDCG@10 0.1732	R@100 0.6470	(not a measurement: loaded in 27 s, query median 84.2 ms, 95% 162.8 ms)
+# Where a word begins to be common (searchText of contract/openapi.yaml). The machine was busy with other programs, so the times show only the order of size.
+
+## every word finds documents
+de	nDCG@10 0.1717	R@100 0.6436	(not a measurement: loaded in 21 s, query median 321.6 ms, 95% 647.7 ms)
+## common from 1 in 5
+de	nDCG@10 0.1732	R@100 0.6470	(not a measurement: loaded in 13 s, query median 124.8 ms, 95% 200.5 ms)
+ko	nDCG@10 0.4365	R@100 0.8386	(not a measurement: loaded in 18 s, query median 58.8 ms, 95% 101.9 ms)
+cz	nDCG@10 0.8837	R@100 0.9825	(not a measurement: loaded in 46 s, query median 69.1 ms, 95% 128.6 ms)
+zh	nDCG@10 0.2314	R@100 0.7588	(not a measurement: loaded in 36 s, query median 87.1 ms, 95% 146.7 ms)
+cj	nDCG@10 0.9117	R@100 0.9779	(not a measurement: loaded in 38 s, query median 156.4 ms, 95% 336.6 ms)
+en	nDCG@10 0.2960	R@100 0.8467	(not a measurement: loaded in 57 s, query median 248.8 ms, 95% 495.4 ms)
+th	nDCG@10 0.4622	R@100 0.8881	(not a measurement: loaded in 91 s, query median 510.5 ms, 95% 1078.6 ms)
+## common from 1 in 10
+de	nDCG@10 0.1732	R@100 0.6483	(not a measurement: loaded in 13 s, query median 61.4 ms, 95% 87.3 ms)
+ko	nDCG@10 0.4320	R@100 0.8330	(not a measurement: loaded in 18 s, query median 52.0 ms, 95% 82.2 ms)
+en	nDCG@10 0.2961	R@100 0.8463	(not a measurement: loaded in 40 s, query median 165.4 ms, 95% 290.3 ms)
+## common from 1 in 25
+de	nDCG@10 0.1747	R@100 0.6585	(not a measurement: loaded in 12 s, query median 52.9 ms, 95% 64.7 ms)
+ko	nDCG@10 0.4240	R@100 0.8186	(not a measurement: loaded in 17 s, query median 42.7 ms, 95% 67.9 ms)
+en	nDCG@10 0.2986	R@100 0.8611	(not a measurement: loaded in 39 s, query median 114.6 ms, 95% 176.6 ms)
