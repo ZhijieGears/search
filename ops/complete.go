@@ -190,7 +190,6 @@ func (s *Store) Complete(ctx context.Context, req *gen.CompleteRequest) (*gen.Co
 		for i, r := range ranges {
 			ranges[i] = cut(r, maxKey)
 		}
-		// The ranges differ in their first character alone, the kind.
 		if utf8.RuneCountInString(ranges[0]) <= 3 {
 			for _, steps := range s.Walks {
 				done := false
@@ -229,9 +228,10 @@ func (g *generation) completions(ctx context.Context, tx pgx.Tx, ranges []string
 // through in the first few (bench/results/2026-12-14-scale/scale.txt).
 var walks = [...]int{256, 4096}
 
-// walkCompletions reads the first steps completions of each range. What comes after the last one read of a range
-// that goes on may be better than what another range gives, so only those before every such end count (e). It is done
-// when they fill the answer, or when no range goes on.
+// walkCompletions reads the first steps completions of each range, in the order of complete in contract/openapi.yaml.
+// What comes after the last one read of a range that goes on may be better than what another range gives, so only
+// those before every such end count (e); it is done when they fill the answer or no range goes on. behavior_test.go
+// (TestAFilterAnswersLikeAnIndexOfWhatItLetsThrough, with short walks) holds that the answers are those of the range.
 func (g *generation) walkCompletions(ctx context.Context, tx pgx.Tx, ranges []string, f *gen.Filter, limit, steps int) ([]gen.Completion, bool, error) {
 	q := &query{}
 	where, err := q.where(f, &g.settings)

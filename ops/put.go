@@ -175,7 +175,6 @@ func (g *generation) locked(ctx context.Context, tx pgx.Tx, rows []*row) (map[st
 	if err != nil || len(out) == 0 {
 		return out, err
 	}
-	// Only now that the documents are locked do their digests stay as they are.
 	digests, err := tx.Query(ctx, fmt.Sprintf("SELECT doc, digest FROM body_%d WHERE doc = ANY($1)", g.id), slices.Collect(maps.Keys(byID)))
 	if err != nil {
 		return nil, err

@@ -166,7 +166,7 @@ func plans(v string) [][2]string {
 	return [][2]string{{"enable_seqscan", v}, {"enable_bitmapscan", v}, {"enable_sort", v}, {"enable_hashjoin", v}, {"enable_mergejoin", v}}
 }
 
-// The most documents a walk looks at before the rest is compared one by one.
+// hnsw.max_scan_tuples of a walk (pgvector 1.0.0), after which the rest is compared one by one.
 const maxScan = 200_000
 
 // walk reads the graph in the order of distance, tests the filter on each document and goes on until enough have

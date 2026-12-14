@@ -98,7 +98,6 @@ func open(db dbtest.DB) (*search.Gear, error) {
 	return g, err
 }
 
-// word writes a number as a word of 2 letters a digit, the frequent ones short.
 func word(n uint64) string {
 	var b strings.Builder
 	for {
@@ -279,7 +278,6 @@ func ask(ctx context.Context, g *search.Gear, names []string) error {
 				if err != nil {
 					return fmt.Errorf("%s, %s: %w", op.name, f.name, err)
 				}
-				// The first ones bring pages into memory.
 				if i >= 5 {
 					took = append(took, time.Since(start))
 					found += n

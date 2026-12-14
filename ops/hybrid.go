@@ -121,7 +121,7 @@ func (c candidates) fill(ctx context.Context, tx pgx.Tx, g *generation, v gen.Ve
 	return err
 }
 
-// The greatest cosine distance, of opposite vectors.
+// The greatest cosine distance, of opposite vectors: <=> is 1 - cosine similarity (pgvector 1.0.0).
 const opposite = 2
 
 // fuse brings a score to its share of the way from the least possible to the greatest candidate's. Where there is no least

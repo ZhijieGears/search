@@ -36,7 +36,6 @@ type collection struct {
 
 type candidate func(ctx context.Context, query string) ([]string, error)
 
-// scratch is the directory for what a candidate keeps in files of its own.
 var scratch string
 
 func main() {

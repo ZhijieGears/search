@@ -1,4 +1,3 @@
-# pairs find; in the first 400 the characters add, and the words of the query without their particle, counted as beginnings of words
 import json,math,os,collections,re
 D=os.path.expanduser("~/.cache/gears/relevance/miracl/ko-")
 J=sorted("은 는 이 가 을 를 의 에 에서 에게 에게서 께 께서 으로 로 으로서 로서 으로써 로써 와 과 도 만 까지 부터 마다 이나 나 이란 란 이라는 라는 이라고 라고 인 이며 이고 보다 처럼 한테 하고 은? 에는 에서는 에서의 으로는 로는 이었던 이다 입니다 인가 인가요 일까 이야 야".split(),key=len,reverse=True)

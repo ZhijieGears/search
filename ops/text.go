@@ -292,8 +292,7 @@ type textResult struct {
 	total  int64
 	hits   []textHit
 	facets []gen.Facet
-	// asked are the scores of the documents asked for that the words find, on the page or not.
-	asked map[int64]float64
+	asked  map[int64]float64
 }
 
 func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facets []gen.FacetRequest, ask []int64) (*textResult, error) {

@@ -125,7 +125,6 @@ func tsRank(ours bool) loader {
 }
 
 func bleveIndex(_ context.Context, _ *search.Gear, _ dbtest.DB, language string, docs []text) (candidate, error) {
-	// Hundreds of MB, so not where /tmp is memory; main removes the directory.
 	dir, err := os.MkdirTemp(scratch, "bleve")
 	if err != nil {
 		return nil, err

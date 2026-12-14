@@ -453,7 +453,10 @@ func TestApproximateSearchUnderFilters(t *testing.T) {
 		filter func() gen.Filter
 	}{
 		{"all", func() gen.Filter { return gen.Filter{All: []gen.Filter{}} }},
-		{"one in 2", one(2)}, {"one in 10", one(10)}, {"one in 50", one(50)}, {"one in 100", one(100)},
+		{"one in 2", one(2)},
+		{"one in 10", one(10)},
+		{"one in 50", one(50)},
+		{"one in 100", one(100)},
 		{"all but the area of the question", func() gen.Filter {
 			hidden := in(fmt.Sprintf("area %d", area))
 			return gen.Filter{Not: &hidden}

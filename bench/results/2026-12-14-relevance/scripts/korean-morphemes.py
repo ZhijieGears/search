@@ -1,4 +1,3 @@
-# BM25 of pairs (and morphemes), characters added in the first 400 with the statistics of those
 import json,math,os,collections,sys
 D=os.path.expanduser("~/.cache/gears/relevance/miracl/ko-")
 rel=collections.defaultdict(set)
