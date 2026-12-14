@@ -826,9 +826,11 @@ func (s *FilterFieldType) UnmarshalText(data []byte) error {
 // Ref: #/components/schemas/Fusion
 type Fusion struct {
 	// Rank: reciprocal rank fusion, the sum over the searches of weight / (60 + rank), which needs no
-	// tuning. score: the sum over the searches of weight * the score brought to 0..1 between the least and
-	// the greatest of its candidates (the distance turned round); better when the weights are tuned on
-	// judged queries of the project.
+	// tuning. score: the sum over the searches of weight * share. The text share is the score divided by
+	// the best; that of the vector search with the cosine distance (2 - distance) / (2 - the least
+	// distance), with the others 1 for the nearest candidate and 0 for the farthest. Here every candidate
+	// has both, also what only one of the searches brought: 0 for a document without the words or without
+	// a vector.
 	Method       OptFusionMethod `json:"method"`
 	TextWeight   OptFloat64      `json:"text_weight"`
 	VectorWeight OptFloat64      `json:"vector_weight"`
@@ -865,9 +867,11 @@ func (s *Fusion) SetVectorWeight(val OptFloat64) {
 }
 
 // Rank: reciprocal rank fusion, the sum over the searches of weight / (60 + rank), which needs no
-// tuning. score: the sum over the searches of weight * the score brought to 0..1 between the least and
-// the greatest of its candidates (the distance turned round); better when the weights are tuned on
-// judged queries of the project.
+// tuning. score: the sum over the searches of weight * share. The text share is the score divided by
+// the best; that of the vector search with the cosine distance (2 - distance) / (2 - the least
+// distance), with the others 1 for the nearest candidate and 0 for the farthest. Here every candidate
+// has both, also what only one of the searches brought: 0 for a document without the words or without
+// a vector.
 type FusionMethod string
 
 const (
@@ -955,10 +959,12 @@ type HybridHit struct {
 	// The fused score, rounded to nine decimals, equal ones by key.
 	Score float64 `json:"score"`
 	// Place in the text search from 1, absent when it did not find the document.
-	TextRank  OptInt     `json:"text_rank"`
+	TextRank OptInt `json:"text_rank"`
+	// By score also for documents the text search finds beyond its candidates.
 	TextScore OptFloat64 `json:"text_score"`
 	// Place in the vector search from 1, absent when it is not among its candidates.
-	VectorRank OptInt     `json:"vector_rank"`
+	VectorRank OptInt `json:"vector_rank"`
+	// By score also for documents beyond the candidates of the vector search.
 	Distance   OptFloat64 `json:"distance"`
 	Highlights []Excerpt  `json:"highlights"`
 	Content    OptContent `json:"content"`

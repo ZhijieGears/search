@@ -1,17 +1,17 @@
 # search
 
-- 契约：[`contract/openapi.yaml`](contract/openapi.yaml)；清单：[`gear.yaml`](gear.yaml)。改了契约后跑 `go generate ./gen/...`，再 `go mod tidy`：骨架没有操作，`gen/` 不引用 `github.com/go-faster/errors` 与 `github.com/go-faster/jx`，它们在 `go.mod` 里是 `// indirect`；第一个操作生成后 `gen/` 直接引用它们，`go mod tidy` 把它们改成直接依赖，不提交这一步 gearcheck 的整洁检查就失败。
-- 各语言的实现都要通过的用例：`tests/cases/<操作>.json`，一个操作一个文件（`operation`、`cases`）。每个用例是一批里的一项：`params` 是整批共用的参数，`gear_test.go` 的 `batch` 写明哪几个字段组成请求里的一项（`a_text:a` 把用例的 `a_text` 放进那一项的 `a`，用例里没有的字段不放进那一项；只写一个不带 `:` 的字段时，那一项就是这个字段的值本身），其余字段是这一项的结果；`batch` 的字段为空时，用例的 `request` 是整个请求，其余字段是整个响应。`note` 是用例的说明，不参与比较。用例里的数读成 `json.Number`，保留原文（`1.10` 不变成 `1.1`）原样发出；结果与用例按数值精确比、不按写法（`1.1` 等于 `1.10`，超出 float64 精度的整数也分得开）；结果只能近似时（浮点计算、迭代求解），期望的对象里写 `tolerance`（相对容差，一个数），这个对象自己那一层两边都是数的字段（JSON 数，或两边都是写成数的字符串）在 |实际−期望| ≤ 容差×|期望| 时算相等，嵌套的对象照样精确比，结果里出现 `tolerance` 算不等——读与比只在 `internal/casejson`，`gear_test.go` 与 `bench/` 都用它。同一组 `params` 的用例合成一批发出，超过契约里那个字段的 `maxItems` 时分成几批。
-- Go：`github.com/ZhijieGears/search`；`search.New(数据目录, 配置)` 实现生成的 `gen.Handler`，`Open`、`Handler`、`Manifest` 与 `New` 的签名每个 Gear 都一样（没有数据的也收数据目录、不用它；gearcheck 核对），launchpad 在进程内直接调，远程调用用 `gen.Client`，签名相同。操作的错误响应引用契约里的 `#/components/responses/Problem`，`Gear.NewError` 用 `gearkit.ProblemFor` 填它。
-- 单独运行：`gear-search serve --socket PATH` 或 `--port N`，有数据时加 `--data DIR`，有模型时加 `--models DIR`，配置用 `--config FILE`；`/healthz`、`/manifest` 与 `Gear-Timeout` 头来自 [gearkit](https://github.com/ZhijieGears/gearkit)。
-- 每个期望值写明出处（launchpad `gears/README.md` 2.4 节）：每个用例的 `source` 是外部出处的网址（`https://…`：法规或官方的例题、官方计算器的输出、标准的测试向量），或 `reference`（`tests/make/` 的参照实现算出、或 `tests/sources/` 下存的参照输出，两者至少有一个）；实现回显的字段（例如所用规则的版本）列在文件的 `echo` 里，不参与比较；结果里嵌套的字段写成路径（`symbols.position`，经过列表时对每一项）。`TestCaseSources` 查每个用例都写了。
-- 要靠构建标签才编进来的部分（默认不该编进来的：要专利许可的编解码，例如 image 的 `heic`；要 C 库的）：标签写进 `gear.yaml` 的 `build_tags`。用例里写 `without: {<标签>: {<字段>: <没编进它时的期望值>, …}}`，值为 `null` 的字段那时不出现；带这个标签编译的测试文件里写 `func init() { casejson.Built["<标签>"] = true }`。`gear_test.go` 与 `bench/cases` 读用例时按这次编进了哪些换上对应的期望值。gearcheck 核对代码里用到的标签（`//go:build` 与 `casejson.Built` 的键）正是 `build_tags` 声明的，并对每个标签多跑一轮 lint 与测试（devkit 的 README），Gear 自己不写再跑一遍测试的代码；标签要 C 库时，`ci.yml` 给 `go-gear.yml` 加 `apt-packages: <Ubuntu 包名>`。
-- `tests/make/`：程序生成的用例的生成器与参照实现，一个 Go 的 `main` 包：`go run ./tests/make <目录>` 把它生成的文件按在 `tests/` 下的相对路径（`cases/<操作>.json`、`sources/…`）写进那个目录；`TestGeneratedCasesAreCurrent` 重新生成、逐字节比提交的文件，CI 里随测试一起跑；它不能导入被测的实现（模块里只许 `internal/casejson`），否则写进去的是实现回显。改了生成器后跑 `go run ./tests/make tests` 再提交。没有 `tests/make/` 时这项不跑。
-- 加载单位（数据包、原始文件、模型与从代码或数据建出来的东西）在 `New` 里登记进 `gearkit.Units`，默认启动时加载，配置的 `lazy` 改成第一次用到时（只由项目选）。测试在启动时加载的方式下跑全部用例；懒加载只验证两件事（launchpad `gears/README.md` 2.5 节）：`gear_test.go` 的 `unitCase` 给每个单位指定一条用到它的用例（文件与 `note`），`TestLazyUnitsLoadOnFirstUse` 在全懒的 Gear 上跑它，再让 8 个请求同时第一次用到它；CI 带 `-race`（`ci.yml` 的 `race: true`）。数据包与原始文件的构建程序在 `data/`：`go run ./data/build`（用法见 gearkit 的 README）。
+- 契约：[`contract/openapi.yaml`](contract/openapi.yaml)；清单：[`gear.yaml`](gear.yaml)。改了契约后跑 `go generate ./gen/...`，再 `go mod tidy`。
+- Go：`github.com/ZhijieGears/search`；`search.New(数据目录, 配置)` 实现生成的 `gen.Handler`，`Open`、`Handler`、`Manifest` 与 `New` 的签名每个 Gear 都一样（这个 Gear 没有自己的数据包，数据目录给 `""`）。launchpad 在进程内直接调，远程调用用 `gen.Client`，签名相同；在进程内调时 Gear 自己先按契约校验一遍请求。
+- 单独运行：`gear-search serve --socket PATH` 或 `--port N`，加 `--need-data lexical=DIR`，配置用 `--config FILE`，数据库的地址在环境变量 `GEAR_DATABASE_URL`（与 `GEAR_DATABASE_URL_MIGRATE`，见 [gearkit](https://github.com/ZhijieGears/gearkit) 的 README“存的数据”）；启动时自己跑迁移。
+- **要求**：PostgreSQL 16 到 18，用当时最新的小版本，至少 16.15、17.11、18.6（它们修了 CVE-2026-14662：超长的 tsvector 与 tsquery；写入前 Gear 自己也查长度）。pgvector 至少 0.8.7（修了 CVE-2026-103484、CVE-2026-18022 与 CVE-2026-3172），由库的管理员装好；更旧的，Gear 启动时报错。
+
+## 测试
+
+- `tests/cases/<操作>.json`：一个操作一个文件，`request` 是整个请求，其余字段是整个响应；`note` 是说明，`source` 写期望值的出处，都不参与比较；`echo` 列出不比的字段。数按数值比；结果只能近似时，期望的对象写 `tolerance`（相对容差）。
 - 有状态的用例：`fixture` 是许多用例共用、谁也不改的库（`tests/fixtures/<名字>.json` 的 `steps`），`given` 是这一个用例先做的几步；`casejson.Setup` 做它们，`request` 再发出。索引的名字由用例自己起，互不相撞，全部用例在一个库里跑。
-- 要存数据的 Gear（launchpad `gears/README.md` 2.2 节；接口见 gearkit 的 README“存的数据”）加这几处，不存的不写：`gear.yaml` 的 `database: {postgres: 16, extensions: […]}`；`migrations/` 下的 SQL 文件，`gear.go` 用 `//go:embed migrations/*.sql` 导出 `var Migrations embed.FS`，`New` 用 `database.Open` 打开 `Config.Database`；`cmd/gear-search/main.go` 的 `gearkit.Gear` 加 `Databases`；`gear_test.go` 的每个 Gear 用 `dbtest.New` 给自己的库，`bench/load` 与 `bench/` 里的程序用 `dbtest.Create`。
-- 测试用发布了的数据包，不在每次运行时重建数据或重新生成表：要从代码或来源建出来的，缓存在临时目录之外、以输入的哈希为键；生成的文件是不是最新的，只在 `TestGeneratedCasesAreCurrent` 里比一次（calendar 的整套测试由此从 28.9 s 降到 1.8 s）。
-- 比较分配次数的测试在 `-race` 下数不准（竞态检测时 `sync.Pool` 随机丢掉放回的对象）：这项比较放进一对文件，`//go:build !race` 的那份比，`//go:build race` 的那份只跳过这一项，其余照常跑。
+- `tests/make/`：用例的生成器与参照写法（逐篇比较、照公式算分），`go run ./tests/make tests` 重新生成；它不能导入被测的实现，`TestGeneratedCasesAreCurrent` 核对提交的是最新的。`tests/sources/`：PostgreSQL 自己的全文检索与 pgvector 的逐个比较对同样请求的回答，`go run ./reference`（在 `bench/`）写出，`reference_test.go` 逐条比。
+- `behavior_test.go`：过滤之后的回答等于只有看得见的文档的索引、并发的写入与检索、边用边重建、删除不留东西、图的召回、高亮的节录、每种错误。
+- 加载单位只有 `lexical`（经 `needs` 调的 Gear）；测试在启动时加载的方式下跑全部用例，懒加载另有一条。
 
 功能目录分给这个 Gear 的功能：
 
@@ -47,7 +47,7 @@
 - **表**：每个索引的每一次建立（generation）有自己的一组表 `doc_<n>`、`word_<n>`、`body_<n>`、`completion_<n>`、`vector_<n>`（[`migrations/00001_indexes.sql`](migrations/00001_indexes.sql)）。各索引的维度、距离、统计互不影响，换过去是改一行，旧的整组表直接删掉，不留碎片。
   - 运行的角色只能读写行，不能建表，所以建表、清 GIN 的待合并列表与删表由迁移建的三个 `SECURITY DEFINER` 函数做；它们只收数字与一个固定的词，`search_path` 写死，schema 只有这个 Gear 的角色能用。
 - **词**：以空格分词的文字按 UAX #29 切词，归一（NFKC、大小写、重音），19 种语言再取 Snowball 词干；中、日、韩、泰、老挝、高棉、缅甸文每两个相邻的字成一对，中文先转简体。词的语言看文档的 `language` 与索引的 `languages`。
-- **排序**：一个 `tsvector` 列的 GIN 索引，每个词在每个字段一项，词频每到 2、3…8、10、12、16、24、32、64、128 多一项；查询用它数出每篇每个词的次数，和过滤出的文档连接后算 BM25F。两样只在找到的前 1000 篇里加分，不单独找文档：汉字、假名、谚文的单字；`match: any` 时常见的词（超过 1000 篇，且超过看得见的 1/25 都有；成对的字是 1/5），只要另有一个少见的词能找到 100 篇。用自然语言提的问题里总有“是”“the”这样的词，让它们各自去找，一次查询的大半时间都花在上面，总数与分面也没有意义。界线试过 1/5、1/10、1/25：德、英文越低越好也越快，韩文成对的字越低越差（`bench/results/2026-12-14-relevance/common.txt`）。
+- **排序**：一个 `tsvector` 列的 GIN 索引，每个词在每个字段一项，词频每到 2、3…8、10、12、16、24、32、64、128 多一项；查询用它数出每篇每个词的次数，和过滤出的文档连接后算 BM25F。两样只在找到的前 400 篇里加分，不单独找文档：汉字、假名、谚文的单字；`match: any` 时常见的词（超过 1000 篇，且超过看得见的 1/25 都有；成对的字是 1/5），只要另有一个少见的词能找到 100 篇。用自然语言提的问题里总有“是”“the”这样的词，让它们各自去找，一次查询的大半时间都花在上面，总数与分面也没有意义。界线试过 1/5、1/10、1/25：德、英文越低越好也越快，韩文成对的字越低越差（`bench/results/2026-12-14-relevance/common.txt`）。
 - **写入**：一个请求一个事务，先分析、后上锁；一批新词先进 GIN 的待合并列表，提交前清空（1000 篇一批时比逐个插快约 4 倍，2026-12-14 在 4.3 万篇上试的）。同一篇文档的写入按键的次序上锁；重建时每次写入两边都写。
 - **以后改表**：表是运行时建的，迁移要对 `generation` 里的每一行改一遍（`DO` 循环），并改 `make_generation`。
 - **换分析**：分析的写法有版本号，存在索引里；新版本的 Gear 改了它，旧索引照样能用、`outdated` 为真，`startRebuild` 重建（文档的原文都在，不用调用方重发；只有换嵌入模型要重发向量）。

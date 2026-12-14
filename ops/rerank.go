@@ -14,7 +14,7 @@ import (
 // among the documents the pairs found, bring them above that (bench/results/2026-12-14-relevance/analysis.txt). They and
 // the common words are counted in the texts of the first documents only: looking them up in the index would read a good
 // part of all documents for each.
-const reranked = 1000
+const reranked = 400
 
 // extra is what adds to the scores without finding a document: a term, or the beginning of terms. once says that it counts
 // once in a field (searchText of contract/openapi.yaml).

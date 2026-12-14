@@ -27,19 +27,32 @@ func (s *Store) SearchHybrid(ctx context.Context, req *gen.SearchHybridRequest) 
 		if err != nil {
 			return err
 		}
-		words, err := q.run(ctx, tx, 0, depth, nil)
-		if err != nil {
-			return err
-		}
 		near, exact, err := s.nearest(ctx, tx, g, req.Vector, &req.Filter, depth, false)
 		if err != nil {
 			return err
 		}
+		byScore := req.Fusion.Value.Method.Value == gen.FusionMethodScore
+		var ids []int64
+		if byScore {
+			for _, h := range near {
+				ids = append(ids, h.doc)
+			}
+		}
+		words, err := q.run(ctx, tx, 0, depth, nil, ids)
+		if err != nil {
+			return err
+		}
 		out.Exact = exact
-		all := fuse(words.hits, near, req.Fusion.Value)
+		c := newCandidates(words.hits, near)
+		if byScore {
+			if err := c.fill(ctx, tx, g, req.Vector, words.asked); err != nil {
+				return err
+			}
+		}
+		all := c.fuse(req.Fusion.Value, g.settings.Vector.Value.Distance)
 		all = all[min(req.Offset.Value, len(all)):]
 		all = all[:min(req.Limit.Or(10), len(all))]
-		ids := make([]int64, len(all))
+		ids = make([]int64, len(all))
 		for i, f := range all {
 			ids[i] = f.doc
 		}
@@ -65,45 +78,90 @@ func (s *Store) SearchHybrid(ctx context.Context, req *gen.SearchHybridRequest) 
 	return out, err
 }
 
-func fuse(words []textHit, near []vectorHit, f gen.Fusion) []*fused {
-	wt, wv := f.TextWeight.Or(1), f.VectorWeight.Or(1)
-	byScore := f.Method.Value == gen.FusionMethodScore
-	share := func(x, least, greatest float64) float64 {
-		if greatest == least {
-			return 1
+type candidates map[int64]*fused
+
+func newCandidates(words []textHit, near []vectorHit) candidates {
+	c := candidates{}
+	at := func(doc int64, key gen.Key) *gen.HybridHit {
+		if c[doc] == nil {
+			c[doc] = &fused{doc: doc, hit: gen.HybridHit{Key: key}}
 		}
-		return (x - least) / (greatest - least)
-	}
-	docs := map[int64]*fused{}
-	at := func(doc int64, key gen.Key) *fused {
-		if docs[doc] == nil {
-			docs[doc] = &fused{doc: doc, hit: gen.HybridHit{Key: key}}
-		}
-		return docs[doc]
+		return &c[doc].hit
 	}
 	for i, h := range words {
 		d := at(h.doc, h.key)
-		d.hit.TextRank.SetTo(i + 1)
-		d.hit.TextScore.SetTo(h.score)
-		if byScore {
-			d.hit.Score += wt * share(h.score, words[len(words)-1].score, words[0].score)
-		} else {
-			d.hit.Score += wt / float64(rankConstant+i+1)
-		}
+		d.TextRank.SetTo(i + 1)
+		d.TextScore.SetTo(h.score)
 	}
 	for i, h := range near {
 		d := at(h.doc, h.key)
-		d.hit.VectorRank.SetTo(i + 1)
-		d.hit.Distance.SetTo(h.distance)
-		if byScore {
-			d.hit.Score += wv * share(-h.distance, -near[len(near)-1].distance, -near[0].distance)
-		} else {
-			d.hit.Score += wv / float64(rankConstant+i+1)
+		d.VectorRank.SetTo(i + 1)
+		d.Distance.SetTo(h.distance)
+	}
+	return c
+}
+
+// fill gives the candidates of one search what the other says of them. On the 799 English questions of MIRACL that
+// raised the recall of the first 100 from 0.83 to 0.88 (bench/results/2026-12-14-round2/fusion.txt); for the fusion by
+// rank it did nothing.
+func (c candidates) fill(ctx context.Context, tx pgx.Tx, g *generation, v gen.Vector, scores map[int64]float64) error {
+	var far []int64
+	for id, f := range c {
+		if s, ok := scores[id]; ok {
+			f.hit.TextScore.SetTo(s)
+		}
+		if !f.hit.Distance.Set {
+			far = append(far, id)
 		}
 	}
-	out := make([]*fused, 0, len(docs))
-	for _, d := range docs {
-		d.hit.Score = math.Round(d.hit.Score*1e9) / 1e9
+	distances, err := g.distances(ctx, tx, v, far)
+	for id, d := range distances {
+		c[id].hit.Distance.SetTo(d)
+	}
+	return err
+}
+
+// The greatest cosine distance, of opposite vectors.
+const opposite = 2
+
+// fuse brings a score to its share of the way from the least possible to the greatest candidate's. Where there is no least
+// possible, for the other distances, it is that of the farthest candidate. Bruch, Gai and Ingber (2023,
+// https://doi.org/10.1145/3596512) recommend the theoretical minimum.
+func (c candidates) fuse(f gen.Fusion, distance gen.VectorSettingsDistance) []*fused {
+	wt, wv := f.TextWeight.Or(1), f.VectorWeight.Or(1)
+	best, nearest, farthest := 0.0, math.Inf(1), math.Inf(-1)
+	for _, d := range c {
+		best = max(best, d.hit.TextScore.Value)
+		if x, ok := d.hit.Distance.Get(); ok {
+			nearest, farthest = min(nearest, x), max(farthest, x)
+		}
+	}
+	if distance == gen.VectorSettingsDistanceCosine {
+		farthest = opposite
+	}
+	out := make([]*fused, 0, len(c))
+	for _, d := range c {
+		h := &d.hit
+		if f.Method.Value != gen.FusionMethodScore {
+			if h.TextRank.Set {
+				h.Score += wt / float64(rankConstant+h.TextRank.Value)
+			}
+			if h.VectorRank.Set {
+				h.Score += wv / float64(rankConstant+h.VectorRank.Value)
+			}
+		} else {
+			if best > 0 {
+				h.Score += wt * h.TextScore.Value / best
+			}
+			if x, ok := h.Distance.Get(); ok {
+				share := 1.0
+				if farthest > nearest {
+					share = (farthest - x) / (farthest - nearest)
+				}
+				h.Score += wv * share
+			}
+		}
+		h.Score = math.Round(h.Score*1e9) / 1e9
 		out = append(out, d)
 	}
 	slices.SortFunc(out, func(a, b *fused) int {

@@ -292,10 +292,12 @@ type textResult struct {
 	total  int64
 	hits   []textHit
 	facets []gen.Facet
+	// asked are the scores of the documents asked for that the words find, on the page or not.
+	asked map[int64]float64
 }
 
-func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facets []gen.FacetRequest) (*textResult, error) {
-	out := &textResult{facets: make([]gen.Facet, len(facets))}
+func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facets []gen.FacetRequest, ask []int64) (*textResult, error) {
+	out := &textResult{facets: make([]gen.Facet, len(facets)), asked: map[int64]float64{}}
 	for i, f := range facets {
 		out.facets[i] = gen.Facet{Field: f.Field, Values: []gen.FacetValue{}}
 	}
@@ -311,6 +313,9 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 	if limit > 0 {
 		parts = append(parts, fmt.Sprintf(`(SELECT 0, d.id, d.key, t.score, t.len FROM (SELECT * FROM r ORDER BY score DESC FETCH FIRST (%s::bigint) ROWS WITH TIES) t
 			CROSS JOIN LATERAL (SELECT id, key FROM doc_%d WHERE id = t.doc OFFSET 0) d ORDER BY t.score DESC, d.key LIMIT %s)`, q.arg(last), q.g.id, q.arg(last)))
+	}
+	if len(ask) > 0 {
+		parts = append(parts, "SELECT -2, doc, '', score, 0 FROM r WHERE doc = ANY("+q.arg(ask)+")")
 	}
 	for k, f := range facets {
 		i, field := filterField(&q.g.settings, f.Field)
@@ -333,6 +338,8 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 		switch part {
 		case -1:
 			out.total = n
+		case -2:
+			out.asked[n] = score
 		case 0:
 			out.hits = append(out.hits, textHit{n, gen.Key(text), score, length})
 		default:
@@ -354,6 +361,11 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 	if err := q.rerank(ctx, tx, out.hits[:min(len(out.hits), reranked)], extra); err != nil {
 		return nil, err
 	}
+	for _, h := range out.hits {
+		if _, ok := out.asked[h.doc]; ok {
+			out.asked[h.doc] = h.score
+		}
+	}
 	out.hits = out.hits[min(offset, len(out.hits)):min(offset+limit, len(out.hits))]
 	return out, nil
 }
@@ -369,7 +381,7 @@ func (s *Store) SearchText(ctx context.Context, req *gen.SearchTextRequest) (*ge
 		if err != nil {
 			return err
 		}
-		r, err := q.run(ctx, tx, req.Offset.Value, req.Limit.Or(10), req.Facets)
+		r, err := q.run(ctx, tx, req.Offset.Value, req.Limit.Or(10), req.Facets, nil)
 		if err != nil {
 			return err
 		}

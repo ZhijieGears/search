@@ -114,8 +114,9 @@ func (UnimplementedHandler) PutVectors(ctx context.Context, req *PutVectorsReque
 
 // SearchHybrid implements searchHybrid operation.
 //
-// Both searches run under the same filter and each gives its first documents (candidates); a document
-// found by only one of them counts with that one alone.
+// Both searches run under the same filter and each gives its first documents (candidates). By rank, a
+// document found by only one of them counts with that one alone; by score, what the other says of it
+// is looked up.
 //
 // POST /search/hybrid
 func (UnimplementedHandler) SearchHybrid(ctx context.Context, req *SearchHybridRequest) (r *HybridHits, _ error) {
@@ -135,7 +136,7 @@ func (UnimplementedHandler) SearchHybrid(ctx context.Context, req *SearchHybridR
 // Counts above 8 in a field are rounded down to 10, 12, 16, 24, 32, 64 or 128; a word found by its
 // beginning or with a typo counts once in a field.
 //
-// Two things count only in the scores of the first 1000 documents found, each as a word whose
+// Two things count only in the scores of the first 400 documents found, each as a word whose
 // statistics are taken from those: the single characters of a query in Chinese characters, kana or
 // hangul; and, with match any, the common words, which more than 1000 and more than 1 in 25 of the
 // documents let through have, or 1 in 5 for a pair of characters. A common word finds no document as

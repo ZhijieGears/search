@@ -35,9 +35,9 @@ BEGIN
     -- all text fields, <field><term>, and <field><term><mark> for each count the term reaches in the field
     -- (ops/lexemes.go).
     -- A search reads the row of every document that has one of its words, and for the statistics the rows of all that its
-    -- filter lets through, but never the words themselves: the index has answered that. So they belong out of line.
-    -- PostgreSQL moves values out only of rows above 2 KB; wide, which compresses to some 40 bytes, makes every row one
-    -- of those. With a million documents that made the counting of a word 13 times faster (README.md).
+    -- filter lets through, but never the words themselves: the index has answered that. So they alone belong out of
+    -- line, which PostgreSQL does only in rows above 2 KB; wide, which then compresses to some 40 bytes, makes every row
+    -- one of those. With a million documents that made the counting of a word 13 times faster (README.md).
     EXECUTE format('CREATE TABLE doc_%s (
         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
         key text COLLATE "C" NOT NULL UNIQUE,
@@ -46,8 +46,9 @@ BEGIN
         tags text[] COLLATE "C" NOT NULL,
         numbers numeric[] NOT NULL,
         words tsvector NOT NULL,
-        wide text NOT NULL DEFAULT repeat('' '', 2100)) WITH (fillfactor = 90, toast_tuple_target = 128)', g);
-    EXECUTE format('ALTER TABLE doc_%s ALTER words SET STORAGE EXTERNAL, ALTER words SET STATISTICS 0, ALTER wide SET STATISTICS 0', g);
+        wide text NOT NULL DEFAULT repeat('' '', 2100)) WITH (fillfactor = 90, toast_tuple_target = 1024)', g);
+    EXECUTE format('ALTER TABLE doc_%s ALTER words SET STORAGE EXTERNAL, ALTER key SET STORAGE MAIN, ALTER lens SET STORAGE MAIN, ALTER tags SET STORAGE MAIN,
+        ALTER numbers SET STORAGE MAIN, ALTER wide SET STORAGE MAIN, ALTER words SET STATISTICS 0, ALTER wide SET STATISTICS 0', g);
     EXECUTE format('CREATE INDEX ON doc_%s USING gin (tags) WITH (fastupdate = off)', g);
     -- New words wait in a list that flush_words empties: four times faster than one by one for 1000 documents.
     EXECUTE format('CREATE INDEX words_%s ON doc_%s USING gin (words) WITH (fastupdate = on)', g, g);

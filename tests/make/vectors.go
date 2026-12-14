@@ -2,6 +2,7 @@ package main
 
 import (
 	"cmp"
+	"math"
 	"slices"
 )
 
@@ -67,15 +68,18 @@ func vectors(s *suite) {
 		offset, limit, depth     int
 		score                    bool
 		textWeight, vectorWeight float64
+		kind                     string
 	}{
-		{"by rank", []string{"knight", "console"}, all(), 0, 10, 100, false, 1, 1},
-		{"by rank, under a filter", []string{"knock", "constable"}, in("reader", "anna", "fay"), 0, 10, 100, false, 1, 1},
-		{"by rank, few candidates", []string{"knock", "knit"}, all(), 0, 100, 10, false, 1, 1},
-		{"by rank, weighted, page 2", []string{"knock", "knit"}, all(), 5, 5, 20, false, 0.5, 2},
-		{"by score", []string{"knight", "console"}, all(), 0, 10, 15, true, 1, 1},
-		{"by score, weighted", []string{"knave", "kneel"}, in("shelf", "a", "c"), 0, 10, 100, true, 0.3, 0.7},
-		{"no words found", []string{"zebra"}, all(), 0, 10, 100, false, 1, 1},
-		{"nothing let through", []string{"knave"}, either(), 0, 10, 100, true, 1, 1},
+		{"by rank", []string{"knight", "console"}, all(), 0, 10, 100, false, 1, 1, "cosine"},
+		{"by rank, under a filter", []string{"knock", "constable"}, in("reader", "anna", "fay"), 0, 10, 100, false, 1, 1, "cosine"},
+		{"by rank, few candidates", []string{"knock", "knit"}, all(), 0, 100, 10, false, 1, 1, "cosine"},
+		{"by rank, weighted, page 2", []string{"knock", "knit"}, all(), 5, 5, 20, false, 0.5, 2, "cosine"},
+		{"by score", []string{"knight", "console"}, all(), 0, 10, 15, true, 1, 1, "cosine"},
+		{"by score, few candidates", []string{"knock", "knit"}, all(), 0, 100, 10, true, 1, 1, "cosine"},
+		{"by score, with a distance that has no greatest", []string{"knock", "knit"}, all(), 0, 100, 10, true, 1, 1, "l2"},
+		{"by score, weighted", []string{"knave", "kneel"}, in("shelf", "a", "c"), 0, 10, 100, true, 0.3, 0.7, "cosine"},
+		{"no words found", []string{"zebra"}, all(), 0, 10, 100, false, 1, 1, "cosine"},
+		{"nothing let through", []string{"knave"}, either(), 0, 10, 100, true, 1, 1, "cosine"},
 	} {
 		v := direction(&d)
 		var words []asked
@@ -94,12 +98,11 @@ func vectors(s *suite) {
 		}
 		q := &search{words: words, fields: []string{"title", "body"}, condition: n.c}
 		r := object{
-			"index": "points-cosine", "query": object{"text": asks}, "vector": object{"model": model, "values": v}, "filter": n.c.request,
+			"index": "points-" + n.kind, "query": object{"text": asks}, "vector": object{"model": model, "values": v}, "filter": n.c.request,
 			"offset": n.offset, "limit": n.limit, "candidates": n.depth, "fusion": fusion,
 		}
 		found := text(docs, q)
-		s.expect("searchHybrid", n.note, "points-cosine", nil, r, object{"exact": true, "hits": fuse(found[:min(len(found), n.depth)],
-			nearest(docs, "cosine", v, n.c, n.depth), n.score, n.textWeight, n.vectorWeight, n.offset, n.limit)})
+		s.expect("searchHybrid", n.note, "points-"+n.kind, nil, r, object{"exact": true, "hits": fuse(found, nearest(docs, n.kind, v, n.c, len(docs)), n.kind, n.depth, n.score, n.textWeight, n.vectorWeight, n.offset, n.limit)})
 	}
 }
 
@@ -112,36 +115,47 @@ func hitsOf(list []scored) []object {
 }
 
 // fuse is reciprocal rank fusion (Cormack, Clarke and Büttcher 2009, https://doi.org/10.1145/1571941.1572114), or
-// the sum of the scores brought to 0..1.
-func fuse(words, near2 []scored, byScore bool, textWeight, vectorWeight float64, offset, limit int) []object {
+// the sum of the shares of contract/openapi.yaml for the cosine distance. The lists are whole; the first depth of each are the candidates.
+func fuse(words, close []scored, kind string, depth int, byScore bool, textWeight, vectorWeight float64, offset, limit int) []object {
 	type both struct {
 		key   string
 		score float64
 		out   object
 	}
 	list := map[*document]*both{}
-	part := func(of []scored, weight float64, sign float64, rank, value string) {
+	for _, of := range [][]scored{words, close} {
+		for _, h := range of[:min(len(of), depth)] {
+			list[h.doc] = &both{key: h.doc.key, out: object{"key": h.doc.key, "tolerance": near}}
+		}
+	}
+	part := func(of []scored, weight float64, rank, value string, share func(x float64) float64) {
 		for i, h := range of {
 			b := list[h.doc]
-			if b == nil {
-				b = &both{key: h.doc.key, out: object{"key": h.doc.key, "tolerance": near}}
-				list[h.doc] = b
-			}
-			b.out[rank], b.out[value] = i+1, h.score
-			if !byScore {
-				b.score += weight / float64(60+i+1)
+			if b == nil || (!byScore && i >= depth) {
 				continue
 			}
-			least, greatest := sign*of[len(of)-1].score, sign*of[0].score
-			if least == greatest {
-				b.score += weight
+			b.out[value] = h.score
+			if i < depth {
+				b.out[rank] = i + 1
+			}
+			if byScore {
+				b.score += weight * share(h.score)
 			} else {
-				b.score += weight * (sign*h.score - least) / (greatest - least)
+				b.score += weight / float64(60+i+1)
 			}
 		}
 	}
-	part(words, textWeight, 1, "text_rank", "text_score")
-	part(near2, vectorWeight, -1, "vector_rank", "distance")
+	part(words, textWeight, "text_rank", "text_score", func(x float64) float64 { return x / words[0].score })
+	farthest := 2.0
+	if kind != "cosine" {
+		farthest = math.Inf(-1)
+		for _, h := range close {
+			if list[h.doc] != nil {
+				farthest = max(farthest, h.score)
+			}
+		}
+	}
+	part(close, vectorWeight, "vector_rank", "distance", func(x float64) float64 { return (farthest - x) / (farthest - close[0].score) })
 	var all []*both
 	for _, b := range list {
 		b.score = rounded(b.score, 1e9)

@@ -54,6 +54,25 @@ func (s *Store) nearest(ctx context.Context, tx pgx.Tx, g *generation, v gen.Vec
 	return hits, true, err
 }
 
+func (g *generation) distances(ctx context.Context, tx pgx.Tx, v gen.Vector, ids []int64) (map[int64]float64, error) {
+	if len(ids) == 0 {
+		return nil, nil
+	}
+	settings := g.settings.Vector.Value
+	rows, err := tx.Query(ctx, fmt.Sprintf("SELECT doc, (embedding %s $1::real[]::%s) + 0 FROM vector_%d WHERE doc = ANY($2)", operator(settings.Distance), vectorType(settings), g.id), []float32(v.Values), ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[int64]float64, len(ids))
+	var id int64
+	var d float64
+	_, err = pgx.ForEachRow(rows, []any{&id, &d}, func() error {
+		out[id] = d
+		return nil
+	})
+	return out, err
+}
+
 func operator(d gen.VectorSettingsDistance) string {
 	switch d {
 	case gen.VectorSettingsDistanceInnerProduct:
