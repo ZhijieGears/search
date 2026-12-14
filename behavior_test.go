@@ -699,7 +699,8 @@ func TestCommonWordsOnlyAdd(t *testing.T) {
 	hits := ask(gen.TextQuery{Text: "the crane"})
 	// Every document has 3 words, so the length changes nothing: a word that occurs once gives its idf (BM25 of
 	// contract/openapi.yaml, 2.2 / (1 + 1.2)). crane is in 2 of 10 documents, the in 1 of the 2 found.
-	crane, the := math.Log(1+8.5/2.5), math.Log(1+1.5/1.5)
+	idf := func(n, with float64) float64 { return math.Log(1 + (n-with+0.5)/(with+0.5)) }
+	crane, the := idf(10, 2), idf(2, 1)
 	if hits.Total != 2 || hits.Hits[0].Key != "0" || math.Abs(hits.Hits[0].Score-crane-the) > 1e-6 || math.Abs(hits.Hits[1].Score-crane) > 1e-6 {
 		t.Errorf("%s, want %f and %f", asJSON(t, hits), crane+the, crane)
 	}
