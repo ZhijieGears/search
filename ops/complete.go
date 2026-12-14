@@ -1,6 +1,7 @@
 package ops
 
 import (
+	"cmp"
 	"context"
 	"fmt"
 	"slices"
@@ -180,30 +181,89 @@ func (s *Store) Complete(ctx context.Context, req *gen.CompleteRequest) (*gen.Co
 		return nil, err
 	}
 	out := &gen.Completions{Completions: []gen.Completion{}}
+	limit := req.Limit.Or(10)
 	err := s.read(ctx, req.Index, func(tx pgx.Tx, g *generation) error {
-		q := &query{}
-		where, err := q.where(&req.Filter, &g.settings)
-		if err != nil {
-			return err
-		}
 		ranges, err := g.analyzer(s.lexical).completionRanges(ctx, req.Text)
 		if err != nil || len(ranges) == 0 {
 			return err
 		}
-		keys := make([]string, len(ranges))
 		for i, r := range ranges {
-			r = cut(r, maxKey)
-			keys[i] = "(c.key >= " + q.arg(r) + " AND c.key < " + q.arg(after(r)) + ")"
+			ranges[i] = cut(r, maxKey)
 		}
-		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT c.text, max(c.weight) FROM completion_%d c JOIN doc_%d d ON d.id = c.doc
-			WHERE (%s) AND %s GROUP BY c.text ORDER BY 2 DESC, 1 LIMIT %s`, g.id, g.id, strings.Join(keys, " OR "), where, q.arg(req.Limit.Or(10))), q.args...)
-		if err != nil {
-			return err
+		// The ranges differ in their first character alone, the kind.
+		if utf8.RuneCountInString(ranges[0]) <= 3 {
+			for _, steps := range s.Walks {
+				done := false
+				if out.Completions, done, err = g.walkCompletions(ctx, tx, ranges, &req.Filter, limit, steps); err != nil || done {
+					return err
+				}
+			}
 		}
-		out.Completions, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (c gen.Completion, err error) {
-			return c, r.Scan(&c.Text, &c.Weight)
-		})
+		out.Completions, err = g.completions(ctx, tx, ranges, &req.Filter, limit)
 		return err
 	})
 	return out, err
+}
+
+func (g *generation) completions(ctx context.Context, tx pgx.Tx, ranges []string, f *gen.Filter, limit int) ([]gen.Completion, error) {
+	q := &query{}
+	where, err := q.where(f, &g.settings)
+	if err != nil {
+		return nil, err
+	}
+	keys := make([]string, len(ranges))
+	for i, r := range ranges {
+		keys[i] = "(c.key >= " + q.arg(r) + " AND c.key < " + q.arg(after(r)) + ")"
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT c.text, max(c.weight) FROM completion_%d c JOIN doc_%d d ON d.id = c.doc
+		WHERE (%s) AND %s GROUP BY c.text ORDER BY 2 DESC, 1 LIMIT %s`, g.id, g.id, strings.Join(keys, " OR "), where, q.arg(limit)), q.args...)
+	if err != nil {
+		return nil, err
+	}
+	return pgx.CollectRows(rows, func(r pgx.CollectableRow) (c gen.Completion, err error) {
+		return c, r.Scan(&c.Text, &c.Weight)
+	})
+}
+
+// The steps of a walk through the completions of a short prefix in the order of the answer: most filters let enough
+// through in the first few (bench/results/2026-12-14-scale/scale.txt).
+var walks = [...]int{256, 4096}
+
+// walkCompletions reads the first steps completions of each range. What comes after the last one read of a range
+// that goes on may be better than what another range gives, so only those before every such end count (e). It is done
+// when they fill the answer, or when no range goes on.
+func (g *generation) walkCompletions(ctx context.Context, tx pgx.Tx, ranges []string, f *gen.Filter, limit, steps int) ([]gen.Completion, bool, error) {
+	q := &query{}
+	where, err := q.where(f, &g.settings)
+	if err != nil {
+		return nil, false, err
+	}
+	parts := make([]string, len(ranges))
+	for i, r := range ranges {
+		parts[i] = fmt.Sprintf("(SELECT %d AS k, doc, text, weight FROM completion_%d WHERE left(key, %d) = %s ORDER BY weight DESC, text LIMIT %d)", i, g.id, utf8.RuneCountInString(r), q.arg(r), steps)
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf(`WITH c AS MATERIALIZED (%s),
+		e AS MATERIALIZED (SELECT DISTINCT ON (k) weight, text FROM c WHERE k IN (SELECT k FROM c GROUP BY k HAVING count(*) = %d) ORDER BY k, weight, text DESC)
+		SELECT '' AS text, -1 AS weight FROM e UNION ALL
+		(SELECT c.text, max(c.weight) FROM c JOIN doc_%d d ON d.id = c.doc WHERE %s AND NOT EXISTS (SELECT FROM e WHERE c.weight < e.weight OR (c.weight = e.weight AND c.text > e.text))
+		GROUP BY c.text ORDER BY 2 DESC, 1 LIMIT %s)`, strings.Join(parts, " UNION ALL "), steps, g.id, where, q.arg(limit)), q.args...)
+	if err != nil {
+		return nil, false, err
+	}
+	out := []gen.Completion{}
+	ends := false
+	var c gen.Completion
+	_, err = pgx.ForEachRow(rows, []any{&c.Text, &c.Weight}, func() error {
+		if c.Weight < 0 {
+			ends = true
+		} else {
+			out = append(out, c)
+		}
+		return nil
+	})
+	// UNION ALL of PostgreSQL 18 promises no order (section 7.5).
+	slices.SortFunc(out, func(a, b gen.Completion) int {
+		return cmp.Or(cmp.Compare(b.Weight, a.Weight), cmp.Compare(a.Text, b.Text))
+	})
+	return out, len(out) == limit || !ends, err
 }

@@ -31,34 +31,46 @@ DECLARE
     graph boolean := dimensions <= CASE WHEN half THEN 4000 ELSE 2000 END;
 BEGIN
     -- lens: the number of terms in each text field. tags: the values of the keyword fields, <field>:<value>, and
-    -- <field> alone for a field that has any. numbers: the values of the number and time fields. Every search reads the
-    -- whole table for the documents its filter lets through, so what is long stands in others.
+    -- <field> alone for a field that has any. numbers: the values of the number and time fields. words: the terms of
+    -- all text fields, <field><term>, and <field><term><mark> for each count the term reaches in the field
+    -- (ops/lexemes.go).
+    -- A search reads the row of every document that has one of its words, and for the statistics the rows of all that its
+    -- filter lets through, but never the words themselves: the index has answered that. So they belong out of line.
+    -- PostgreSQL moves values out only of rows above 2 KB; wide, which compresses to some 40 bytes, makes every row one
+    -- of those. With a million documents that made the counting of a word 13 times faster (README.md).
     EXECUTE format('CREATE TABLE doc_%s (
         id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
         key text COLLATE "C" NOT NULL UNIQUE,
-        digest bytea NOT NULL,
-        put_at timestamptz NOT NULL DEFAULT now(),
         has_vector boolean NOT NULL DEFAULT false,
         lens int[] NOT NULL,
         tags text[] COLLATE "C" NOT NULL,
         numbers numeric[] NOT NULL,
-        refs text[] COLLATE "C" NOT NULL) WITH (fillfactor = 90)', g);
+        words tsvector NOT NULL,
+        wide text NOT NULL DEFAULT repeat('' '', 2100)) WITH (fillfactor = 90, toast_tuple_target = 128)', g);
+    EXECUTE format('ALTER TABLE doc_%s ALTER words SET STORAGE EXTERNAL, ALTER words SET STATISTICS 0, ALTER wide SET STATISTICS 0', g);
     EXECUTE format('CREATE INDEX ON doc_%s USING gin (tags) WITH (fastupdate = off)', g);
-    EXECUTE format('CREATE INDEX ON doc_%s USING gin (refs) WITH (fastupdate = off)', g);
-    -- words: the terms of all text fields, <field><term>, and <field><term><mark> for each count the term reaches in
-    -- the field (ops/lexemes.go). New ones wait in a list that flush_words empties: four times faster than one by one
-    -- for 1000 documents.
-    EXECUTE format('CREATE TABLE word_%s (doc bigint PRIMARY KEY, words tsvector NOT NULL)', g);
-    EXECUTE format('CREATE INDEX words_%s ON word_%s USING gin (words) WITH (fastupdate = on)', g, g);
-    -- source: the document as it was put, without its vector. terms: the terms of each text field in order, one
-    -- space before and after each.
-    EXECUTE format('CREATE TABLE body_%s (doc bigint PRIMARY KEY, source jsonb NOT NULL, terms text[] NOT NULL)', g);
+    -- New words wait in a list that flush_words empties: four times faster than one by one for 1000 documents.
+    EXECUTE format('CREATE INDEX words_%s ON doc_%s USING gin (words) WITH (fastupdate = on)', g, g);
+    -- source: the document as it was put, without its vector, and digest its SHA-256. terms: the terms of each text
+    -- field in order, one space before and after each. Who changes a row here has locked that of doc.
+    EXECUTE format('CREATE TABLE body_%s (
+        doc bigint PRIMARY KEY,
+        digest bytea NOT NULL,
+        put_at timestamptz NOT NULL DEFAULT now(),
+        refs text[] COLLATE "C" NOT NULL,
+        source jsonb NOT NULL,
+        terms text[] NOT NULL)', g);
+    EXECUTE format('CREATE INDEX ON body_%s USING gin (refs) WITH (fastupdate = off)', g);
     EXECUTE format('CREATE TABLE completion_%s (
         key text COLLATE "C" NOT NULL,
         doc bigint NOT NULL,
         text text COLLATE "C" NOT NULL,
         weight int NOT NULL)', g);
     EXECUTE format('CREATE INDEX ON completion_%s (key)', g);
+    -- What begins with one letter or two is a good part of all there is, so there it is read in the order of the answer;
+    -- the first character of a key is its kind (ops/complete.go).
+    EXECUTE format('CREATE INDEX ON completion_%s (left(key, 2), weight DESC, text)', g);
+    EXECUTE format('CREATE INDEX ON completion_%s (left(key, 3), weight DESC, text)', g);
     EXECUTE format('CREATE INDEX ON completion_%s (doc)', g);
     IF dimensions > 0 THEN
         EXECUTE format('CREATE TABLE vector_%s (doc bigint PRIMARY KEY, embedding %s(%s) NOT NULL) WITH (toast_tuple_target = 8160)', g, kind, dimensions);
@@ -86,7 +98,7 @@ $$;
 CREATE FUNCTION drop_generation(g bigint) RETURNS void
 LANGUAGE plpgsql SECURITY DEFINER SET search_path = gear_search, public, pg_temp AS $$
 BEGIN
-    EXECUTE format('DROP TABLE IF EXISTS doc_%s, word_%s, body_%s, completion_%s, vector_%s', g, g, g, g, g);
+    EXECUTE format('DROP TABLE IF EXISTS doc_%s, body_%s, completion_%s, vector_%s', g, g, g, g);
 END
 $$;
 -- +goose StatementEnd

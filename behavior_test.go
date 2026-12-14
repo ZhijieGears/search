@@ -159,7 +159,7 @@ func answers(t testing.TB, g *Gear, index gen.Name, f gen.Filter, seed uint64) [
 		asJSON(t, must[*gen.TextHits](t)(g.SearchText(ctx, &gen.SearchTextRequest{Index: index, Query: q, Filter: f, Limit: gen.NewOptInt(50), Facets: facets, Highlight: highlight}))),
 		asJSON(t, must[*gen.VectorHits](t)(g.SearchVectors(ctx, &gen.SearchVectorsRequest{Index: index, Vector: v, Filter: f, Limit: gen.NewOptInt(20)}))),
 		asJSON(t, must[*gen.HybridHits](t)(g.SearchHybrid(ctx, &gen.SearchHybridRequest{Index: index, Query: q, Vector: v, Filter: f, Limit: gen.NewOptInt(20)}))),
-		asJSON(t, must[*gen.Completions](t)(g.Complete(ctx, &gen.CompleteRequest{Index: index, Text: vocabulary[r.IntN(len(vocabulary))][:3], Filter: f}))),
+		asJSON(t, must[*gen.Completions](t)(g.Complete(ctx, &gen.CompleteRequest{Index: index, Text: string([]rune(vocabulary[r.IntN(len(vocabulary))])[:1+r.IntN(2)]), Filter: f}))),
 	}
 }
 
@@ -169,6 +169,7 @@ func TestAFilterAnswersLikeAnIndexOfWhatItLetsThrough(t *testing.T) {
 	c, _ := configured(t, gearkit.Config{})
 	g := gear(t, c)
 	g.store.CommonFrom = 15
+	g.store.Walks = []int{6, 25}
 	r := rand.New(rand.NewPCG(1, 2))
 	docs := make([]gen.Document, 300)
 	for i := range docs {
@@ -385,8 +386,8 @@ func TestDeletingAPersonLeavesNothingBehind(t *testing.T) {
 		t.Errorf("deleted %d documents, want 2", d.Deleted)
 	}
 	all := tables(t, db.OwnerURL)
-	if len(all) != 12 {
-		t.Errorf("%d tables, want the two of the indexes and five of each of the two generations", len(all))
+	if len(all) != 10 {
+		t.Errorf("%d tables, want the two of the indexes and four of each of the two generations", len(all))
 	}
 	for name, rows := range all {
 		if low := strings.ToLower(rows); strings.Contains(low, "xwin") || strings.Contains(low, "qotter") {
@@ -718,5 +719,23 @@ func TestCommonWordsOnlyAdd(t *testing.T) {
 		if got := ask(q.query); got.Total != q.total {
 			t.Errorf("%s: %d documents, want %d", asJSON(t, q.query), got.Total, q.total)
 		}
+	}
+}
+
+// The first pgvector that is safe is 0.8.7 (https://api.osv.dev/v1/vulns/CVE-2026-103484).
+func TestAnOldPgvectorIsRefused(t *testing.T) {
+	for version, want := range map[string]bool{"0.8.7": true, "0.8.10": true, "0.9.0": true, "1.0.0": true, "1.0": true, "0.8.6": false, "0.8": false, "0.7.9": false, "": false, "one": false} {
+		if atLeast(version, safeVector) != want {
+			t.Errorf("%q: %v", version, !want)
+		}
+	}
+	c, db := configured(t, gearkit.Config{})
+	conn := must[*pgx.Conn](t)(pgx.Connect(ctx, db.OwnerURL))
+	defer func() { _ = conn.Close(ctx) }()
+	if _, err := conn.Exec(ctx, "UPDATE pg_extension SET extversion = '0.8.6' WHERE extname = 'vector'"); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := New("", c); err == nil || !strings.Contains(err.Error(), "ALTER EXTENSION vector UPDATE") {
+		t.Errorf("the Gear opens on pgvector 0.8.6: %v", err)
 	}
 }

@@ -36,6 +36,9 @@ type collection struct {
 
 type candidate func(ctx context.Context, query string) ([]string, error)
 
+// scratch is the directory for what a candidate keeps in files of its own.
+var scratch string
+
 func main() {
 	if err := run(context.Background(), os.Args[1:]); err != nil {
 		fmt.Fprintln(os.Stderr, err)
@@ -47,6 +50,13 @@ func run(ctx context.Context, args []string) (err error) {
 	if len(args) < 3 {
 		return errors.New("relevance <directory> <collection> <language> [<candidate>…]")
 	}
+	if os.Getenv("TMPDIR") == "" {
+		return errors.New("set TMPDIR to a directory on disk: bleve writes hundreds of MB")
+	}
+	if scratch, err = os.MkdirTemp("", "relevance"); err != nil {
+		return err
+	}
+	defer func() { err = errors.Join(err, os.RemoveAll(scratch)) }()
 	c, err := read(args[0], args[1])
 	if err != nil {
 		return err

@@ -47,7 +47,6 @@ func remaining(ctx context.Context, tx pgx.Tx, gs []*generation) (n int64, err e
 
 type source struct {
 	id       int64
-	digest   []byte
 	document gen.Document
 }
 
@@ -110,12 +109,11 @@ func (s *Store) copySome(ctx context.Context, index gen.Name, limit int) (copied
 		}
 		// What changed since it was read has been put into the rebuild as well, what is gone stays out (contract/openapi.yaml,
 		// startRebuild).
-		ids, digests := make([]int64, len(sources)), make([][]byte, len(sources))
+		ids := make([]int64, len(sources))
 		for i, d := range sources {
-			ids[i], digests[i] = d.id, d.digest
+			ids[i] = d.id
 		}
-		same, err := tx.Query(ctx, fmt.Sprintf(`SELECT d.key FROM doc_%d d JOIN unnest($1::bigint[], $2::bytea[]) x (id, digest) ON d.id = x.id AND d.digest = x.digest
-			ORDER BY d.key FOR SHARE OF d`, gs[0].id), ids, digests)
+		same, err := tx.Query(ctx, fmt.Sprintf("SELECT key FROM doc_%d WHERE id = ANY($1) ORDER BY key FOR SHARE", gs[0].id), ids)
 		if err != nil {
 			return err
 		}
@@ -169,13 +167,13 @@ func (s *Store) copySome(ctx context.Context, index gen.Name, limit int) (copied
 func (s *Store) sources(ctx context.Context, gs []*generation, limit int) ([]source, error) {
 	var out []source
 	err := again(ctx, func() error {
-		rows, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT d.id, d.digest, b.source FROM doc_%d d JOIN body_%d b ON b.doc = d.id WHERE d.id > $1 ORDER BY d.id LIMIT $2`, gs[0].id, gs[0].id), gs[1].copiedTo, limit)
+		rows, err := s.pool.Query(ctx, fmt.Sprintf(`SELECT d.id, b.source FROM doc_%d d JOIN body_%d b ON b.doc = d.id WHERE d.id > $1 ORDER BY d.id LIMIT $2`, gs[0].id, gs[0].id), gs[1].copiedTo, limit)
 		if err != nil {
 			return err
 		}
 		out, err = pgx.CollectRows(rows, func(r pgx.CollectableRow) (d source, err error) {
 			var b []byte
-			if err := r.Scan(&d.id, &d.digest, &b); err != nil {
+			if err := r.Scan(&d.id, &b); err != nil {
 				return d, err
 			}
 			return d, d.document.UnmarshalJSON(b)

@@ -20,10 +20,11 @@ type Store struct {
 	// both against what contract/openapi.yaml says).
 	ExactUpTo  int
 	CommonFrom int
+	Walks      []int
 }
 
 func NewStore(pool *pgxpool.Pool, lexical Lexical) *Store {
-	return &Store{pool: pool, lexical: lexical, ExactUpTo: exactUpTo, CommonFrom: commonFrom}
+	return &Store{pool: pool, lexical: lexical, ExactUpTo: exactUpTo, CommonFrom: commonFrom, Walks: walks[:]}
 }
 
 type generation struct {

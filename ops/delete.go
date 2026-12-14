@@ -42,7 +42,7 @@ func (g *generation) remove(ctx context.Context, tx pgx.Tx, keys, refs []string)
 	if refs == nil {
 		refs = []string{}
 	}
-	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM doc_%d WHERE key = ANY($1) OR id IN (SELECT d.id FROM unnest($2::text[]) r JOIN doc_%d d ON d.refs @> ARRAY[r])
+	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT id FROM doc_%d WHERE key = ANY($1) OR id IN (SELECT b.doc FROM unnest($2::text[]) r JOIN body_%d b ON b.refs @> ARRAY[r])
 		ORDER BY key FOR UPDATE`, g.id, g.id), keys, refs)
 	if err != nil {
 		return 0, err
@@ -79,7 +79,7 @@ func (s *Store) ListDocuments(ctx context.Context, req *gen.ListDocumentsRequest
 			}
 			g = gs[1]
 		}
-		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT key, put_at FROM doc_%d WHERE key > $1 AND NOT (has_vector AND $2) ORDER BY key LIMIT $3`, g.id),
+		rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT d.key, b.put_at FROM doc_%d d JOIN body_%d b ON b.doc = d.id WHERE d.key > $1 AND NOT (d.has_vector AND $2) ORDER BY d.key LIMIT $3`, g.id, g.id),
 			string(req.After.Value), req.MissingVector.Value, limit+1)
 		if err != nil {
 			return err

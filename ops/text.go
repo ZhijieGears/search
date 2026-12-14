@@ -111,10 +111,6 @@ func (q *textQuery) sort(ctx context.Context, tx pgx.Tx, f *gen.Filter, from int
 	if err != nil {
 		return err
 	}
-	join := ""
-	if where != "true" {
-		join = fmt.Sprintf(" JOIN doc_%d d ON d.id = w.doc", q.g.id)
-	}
 	var ask lookups
 	most := make([]int, len(q.parsed.words))
 	for i := range q.parsed.words {
@@ -125,8 +121,8 @@ func (q *textQuery) sort(ctx context.Context, tx pgx.Tx, f *gen.Filter, from int
 			most[i] = max(int(q.n)/commonPair, from)
 		}
 	}
-	rows, err := tx.Query(ctx, fmt.Sprintf("SELECT x.w, (SELECT count(*) FROM (SELECT FROM word_%d w%s WHERE w.words @@ x.q::tsquery AND %s LIMIT x.most + 1) y) FROM unnest(%s::int[], %s::text[], %s::int[]) x (w, q, most)",
-		q.g.id, join, where, p.arg(ask.w), p.arg(ask.q), p.arg(most)), p.args...)
+	rows, err := tx.Query(ctx, fmt.Sprintf("SELECT x.w, (SELECT count(*) FROM (SELECT FROM doc_%d d WHERE d.words @@ x.q::tsquery AND %s LIMIT x.most + 1) y) FROM unnest(%s::int[], %s::text[], %s::int[]) x (w, q, most)",
+		q.g.id, where, p.arg(ask.w), p.arg(ask.q), p.arg(most)), p.args...)
 	if err != nil {
 		return err
 	}
@@ -176,7 +172,7 @@ func (q *textQuery) settle(ctx context.Context, tx pgx.Tx, f *gen.Filter) error 
 		return err
 	}
 	rows, err := tx.Query(ctx, fmt.Sprintf(`SELECT x.w, x.other FROM unnest(%s::int[], %s::text[], %s::text[]) WITH ORDINALITY x (w, q, other, n)
-		WHERE EXISTS (SELECT FROM word_%d w JOIN doc_%d d ON d.id = w.doc WHERE w.words @@ x.q::tsquery AND %s) ORDER BY x.n`, p.arg(ask.w), p.arg(ask.q), p.arg(others), q.g.id, q.g.id, where), p.args...)
+		WHERE EXISTS (SELECT FROM doc_%d d WHERE d.words @@ x.q::tsquery AND %s) ORDER BY x.n`, p.arg(ask.w), p.arg(ask.q), p.arg(others), q.g.id, where), p.args...)
 	if err != nil {
 		return err
 	}
@@ -220,14 +216,13 @@ func (q *textQuery) build(where string) {
 			asked.count(i, terms, q.fields, q.weights)
 		}
 	}
-	// OFFSET 0 has PostgreSQL 18.7 answer each question by itself from the index; only then are the documents let through taken
-	// from the answers. What the planner knows of the column says nothing about one word.
+	// OFFSET 0 has PostgreSQL 18.7 plan one question as it is, whatever it expects of all of them together.
 	found := func(l *lookups) string {
-		return fmt.Sprintf(`SELECT x.w, p.doc, x.add FROM unnest(%s::int[], %s::text[], %s::float8[]) x (w, q, add)
-			CROSS JOIN LATERAL (SELECT d.doc FROM word_%d d WHERE d.words @@ x.q::tsquery OFFSET 0) p`, q.arg(l.w), q.arg(l.q), q.arg(l.add), id)
+		return fmt.Sprintf(`SELECT x.w, p.id AS doc, p.len, x.add FROM unnest(%s::int[], %s::text[], %s::float8[]) x (w, q, add)
+			CROSS JOIN LATERAL (SELECT d.id, %s AS len FROM doc_%d d WHERE d.words @@ x.q::tsquery AND %s OFFSET 0) p`, q.arg(l.w), q.arg(l.q), q.arg(l.add), length, id, where)
 	}
 	q.cte("t", "%s", found(&asked))
-	q.cte("m", "SELECT t.w, t.doc, %s AS len, t.tf FROM (SELECT w, doc, sum(add) AS tf FROM t GROUP BY 1, 2) t JOIN doc_%d d ON d.id = t.doc WHERE %s", length, id, where)
+	q.cte("m", "SELECT w, doc, len, sum(add) AS tf FROM t GROUP BY 1, 2, 3")
 	q.cte("i", "SELECT w, %s AS idf FROM m GROUP BY w", inverse(n, "count(*)"))
 
 	var narrow []string
@@ -281,7 +276,7 @@ func (q *textQuery) phrase(name string, p phrase) {
 			}
 			hits[k] = fmt.Sprintf("(d.words @@ %s::text::tsquery AND strpos(b.terms[%d], %s) > 0)", q.arg(strings.Join(every, " & ")), f+1, q.arg(run))
 		}
-		parts[i] = fmt.Sprintf("SELECT d.doc FROM word_%d d JOIN body_%d b USING (doc) WHERE %s", q.g.id, q.g.id, strings.Join(hits, " OR "))
+		parts[i] = fmt.Sprintf("SELECT b.doc FROM doc_%d d JOIN body_%d b ON b.doc = d.id WHERE %s", q.g.id, q.g.id, strings.Join(hits, " OR "))
 	}
 	q.cte(name, "%s", strings.Join(parts, " UNION ALL "))
 }

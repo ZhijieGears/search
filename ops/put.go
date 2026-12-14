@@ -160,15 +160,32 @@ func (g *generation) locked(ctx context.Context, tx pgx.Tx, rows []*row) (map[st
 	for i, r := range rows {
 		keys[i] = r.key
 	}
-	found, err := tx.Query(ctx, fmt.Sprintf("SELECT key, id, digest, has_vector FROM doc_%d WHERE key = ANY($1) ORDER BY key FOR UPDATE", g.id), keys)
+	found, err := tx.Query(ctx, fmt.Sprintf("SELECT key, id, has_vector FROM doc_%d WHERE key = ANY($1) ORDER BY key FOR UPDATE", g.id), keys)
 	if err != nil {
 		return nil, err
 	}
 	out := map[string]stored{}
 	var key string
 	var s stored
-	_, err = pgx.ForEachRow(found, []any{&key, &s.id, &s.digest, &s.hasVector}, func() error {
-		out[key] = stored{s.id, slices.Clone(s.digest), s.hasVector}
+	byID := map[int64]string{}
+	_, err = pgx.ForEachRow(found, []any{&key, &s.id, &s.hasVector}, func() error {
+		out[key], byID[s.id] = s, key
+		return nil
+	})
+	if err != nil || len(out) == 0 {
+		return out, err
+	}
+	// Only now that the documents are locked do their digests stay as they are.
+	digests, err := tx.Query(ctx, fmt.Sprintf("SELECT doc, digest FROM body_%d WHERE doc = ANY($1)", g.id), slices.Collect(maps.Keys(byID)))
+	if err != nil {
+		return nil, err
+	}
+	var id int64
+	var digest []byte
+	_, err = pgx.ForEachRow(digests, []any{&id, &digest}, func() error {
+		s := out[byID[id]]
+		s.digest = slices.Clone(digest)
+		out[byID[id]] = s
 		return nil
 	})
 	return out, err
@@ -181,9 +198,9 @@ func (g *generation) insert(ctx context.Context, tx pgx.Tx, rows []*row) (map[st
 	}
 	b := &pgx.Batch{}
 	for _, r := range rows {
-		b.Queue(fmt.Sprintf(`INSERT INTO doc_%d (key, digest, has_vector, lens, tags, numbers, refs)
-			VALUES ($1, $2, $3, $4, $5, $6::text[]::numeric[], $7) ON CONFLICT (key) DO NOTHING RETURNING id`, g.id),
-			r.key, r.digest, r.hasVector, r.lens, r.tags, r.numbers, r.refs).QueryRow(func(row pgx.Row) error {
+		b.Queue(fmt.Sprintf(`INSERT INTO doc_%d (key, has_vector, lens, tags, numbers, words)
+			VALUES ($1, $2, $3, $4, $5::text[]::numeric[], array_to_tsvector($6::text[])) ON CONFLICT (key) DO NOTHING RETURNING id`, g.id),
+			r.key, r.hasVector, r.lens, r.tags, r.numbers, r.words).QueryRow(func(row pgx.Row) error {
 			var id int64
 			err := row.Scan(&id)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -220,8 +237,8 @@ func (g *generation) replace(ctx context.Context, tx pgx.Tx, rows []*row, ids ma
 		if r.vector == nil && !keeps {
 			lost = append(lost, id)
 		}
-		b.Queue(fmt.Sprintf(`UPDATE doc_%d SET digest = $2, put_at = now(), has_vector = $3, lens = $4, tags = $5, numbers = $6::text[]::numeric[], refs = $7
-			WHERE id = $1`, g.id), id, r.digest, r.vector != nil || keeps, r.lens, r.tags, r.numbers, r.refs)
+		b.Queue(fmt.Sprintf(`UPDATE doc_%d SET has_vector = $2, lens = $3, tags = $4, numbers = $5::text[]::numeric[], words = array_to_tsvector($6::text[])
+			WHERE id = $1`, g.id), id, r.vector != nil || keeps, r.lens, r.tags, r.numbers, r.words)
 	}
 	if err := tx.SendBatch(ctx, b).Close(); err != nil {
 		return err
@@ -244,34 +261,25 @@ func (g *generation) clear(ctx context.Context, tx pgx.Tx, ids []int64) (map[int
 	if err != nil {
 		return nil, err
 	}
-	for _, t := range []string{"word", "completion"} {
-		if _, err := tx.Exec(ctx, fmt.Sprintf("DELETE FROM %s_%d WHERE doc = ANY($1)", t, g.id), ids); err != nil {
-			return nil, err
-		}
-	}
-	return out, nil
+	_, err = tx.Exec(ctx, fmt.Sprintf("DELETE FROM completion_%d WHERE doc = ANY($1)", g.id), ids)
+	return out, err
 }
 
 func (g *generation) fill(ctx context.Context, tx pgx.Tx, rows []*row, ids map[string]int64) error {
 	var bodies, completions [][]any
-	words := &pgx.Batch{}
 	for _, r := range rows {
 		id := ids[r.key]
-		words.Queue(fmt.Sprintf("INSERT INTO word_%d (doc, words) VALUES ($1, array_to_tsvector($2::text[]))", g.id), id, r.words)
-		bodies = append(bodies, []any{id, r.source, r.terms})
+		bodies = append(bodies, []any{id, r.digest, r.refs, r.source, r.terms})
 		for _, c := range r.completions {
 			completions = append(completions, []any{c.key, id, c.text, c.weight})
 		}
-	}
-	if err := tx.SendBatch(ctx, words).Close(); err != nil {
-		return err
 	}
 	for _, t := range []struct {
 		name    string
 		columns []string
 		rows    [][]any
 	}{
-		{"body", []string{"doc", "source", "terms"}, bodies},
+		{"body", []string{"doc", "digest", "refs", "source", "terms"}, bodies},
 		{"completion", []string{"key", "doc", "text", "weight"}, completions},
 	} {
 		if len(t.rows) == 0 {
@@ -307,7 +315,10 @@ func (g *generation) moveVectors(ctx context.Context, tx pgx.Tx, vectors map[int
 	if err != nil || len(moved) == 0 {
 		return 0, err
 	}
-	_, err = tx.Exec(ctx, fmt.Sprintf("UPDATE doc_%d SET has_vector = true, put_at = now() WHERE id = ANY($1)", g.id), moved)
+	if _, err := tx.Exec(ctx, fmt.Sprintf("UPDATE doc_%d SET has_vector = true WHERE id = ANY($1) AND NOT has_vector", g.id), moved); err != nil {
+		return 0, err
+	}
+	_, err = tx.Exec(ctx, fmt.Sprintf("UPDATE body_%d SET put_at = now() WHERE doc = ANY($1)", g.id), moved)
 	return len(moved), err
 }
 

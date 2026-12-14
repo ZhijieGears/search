@@ -4,7 +4,11 @@ import (
 	"context"
 	"embed"
 	"errors"
+	"fmt"
 	"net/http"
+	"slices"
+	"strconv"
+	"strings"
 	"time"
 
 	gearkit "github.com/ZhijieGears/gearkit/go"
@@ -57,7 +61,40 @@ func New(dataDir string, c gearkit.Config) (*Gear, *gearkit.Units, error) {
 	if err != nil {
 		return nil, nil, err
 	}
+	if err := checkVector(ctx, pool); err != nil {
+		pool.Close()
+		return nil, nil, err
+	}
 	return &Gear{pool, ops.NewStore(pool, words)}, units, nil
+}
+
+// pgvector 0.8.7 is the first without CVE-2026-103484 (https://api.osv.dev/v1/vulns/CVE-2026-103484), CVE-2026-18022 and
+// CVE-2026-3172; 0.8.3 and 0.8.4 repaired HNSW indexes that VACUUM could damage.
+var safeVector = [3]int{0, 8, 7}
+
+func checkVector(ctx context.Context, pool *pgxpool.Pool) error {
+	var version string
+	err := pool.QueryRow(ctx, "SELECT coalesce((SELECT extversion FROM pg_extension WHERE extname = 'vector'), '')").Scan(&version)
+	if err != nil {
+		return err
+	}
+	if !atLeast(version, safeVector) {
+		return fmt.Errorf("the database has pgvector %q, search needs 0.8.7 or newer (older ones have known security holes): install it on the server and run ALTER EXTENSION vector UPDATE", version)
+	}
+	return nil
+}
+
+func atLeast(version string, least [3]int) bool {
+	var have [3]int
+	parts := strings.SplitN(version, ".", 3)
+	for i, p := range parts {
+		n, err := strconv.Atoi(p)
+		if err != nil {
+			return false
+		}
+		have[i] = n
+	}
+	return slices.Compare(have[:], least[:]) >= 0
 }
 
 func (g *Gear) Close() { g.pool.Close() }
