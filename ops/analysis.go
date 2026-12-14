@@ -345,7 +345,12 @@ func (a *analyzer) term(t token, lang string) string {
 	if lang == "tr" {
 		word = strings.ToLowerSpecial(unicode.TurkishCase, word)
 	}
-	return unaccent(stem(lang, a.fold.String(word)))
+	word = a.fold.String(word)
+	if lang == "ru" {
+		// The Russian stemmer expects ё written as е (https://snowballstem.org/algorithms/russian/stemmer.html).
+		word = strings.ReplaceAll(word, "ё", "е")
+	}
+	return unaccent(stem(lang, word))
 }
 
 func (a *analyzer) plain(word string) string { return unaccent(a.fold.String(norm.NFKC.String(word))) }
