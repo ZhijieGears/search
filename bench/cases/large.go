@@ -120,8 +120,8 @@ func finders(docs []Document, has []map[string]bool, filter any, words []string)
 			}
 		}
 	}
-	rare := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return with[w] == 0 || with[w] > max(seen/5, 1000) })
-	if len(rare) == 0 {
+	rare := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return with[w] == 0 || with[w] > max(seen/25, 1000) })
+	if !slices.ContainsFunc(rare, func(w string) bool { return with[w] >= 100 }) {
 		return words
 	}
 	return rare

@@ -118,9 +118,10 @@ type Invoker interface {
 	//
 	// Two things count only in the scores of the first 1000 documents found, each as a word whose
 	// statistics are taken from those: the single characters of a query in Chinese characters, kana or
-	// hangul; and, with match any, the common words, which more than a fifth and more than 1000 of the
-	// documents let through have. A common word finds no document as long as a rarer word of the query
-	// finds one, so that total and facets do not count every document that has an "is" or a "the".
+	// hangul; and, with match any, the common words, which more than 1000 and more than 1 in 25 of the
+	// documents let through have, or 1 in 5 for a pair of characters. A common word finds no document as
+	// long as a rarer word of the query alone finds 100, so that total and facets do not count every
+	// document that has an "is" or a "the".
 	//
 	// A score compares hits of one answer, not of two. Scores are rounded to six decimals and equal ones
 	// are ordered by key, so the order is total and pages follow on from each other as long as the index
@@ -1133,9 +1134,10 @@ func (c *Client) sendSearchHybrid(ctx context.Context, request *SearchHybridRequ
 //
 // Two things count only in the scores of the first 1000 documents found, each as a word whose
 // statistics are taken from those: the single characters of a query in Chinese characters, kana or
-// hangul; and, with match any, the common words, which more than a fifth and more than 1000 of the
-// documents let through have. A common word finds no document as long as a rarer word of the query
-// finds one, so that total and facets do not count every document that has an "is" or a "the".
+// hangul; and, with match any, the common words, which more than 1000 and more than 1 in 25 of the
+// documents let through have, or 1 in 5 for a pair of characters. A common word finds no document as
+// long as a rarer word of the query alone finds 100, so that total and facets do not count every
+// document that has an "is" or a "the".
 //
 // A score compares hits of one answer, not of two. Scores are rounded to six decimals and equal ones
 // are ordered by key, so the order is total and pages follow on from each other as long as the index

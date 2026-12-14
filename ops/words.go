@@ -21,6 +21,7 @@ type word struct {
 	instead    []string
 	required   bool
 	single     bool
+	pair       bool
 	inPhrase   bool
 	phraseOnly bool
 	// common words find no document and count only in the first ones found (searchText of contract/openapi.yaml).
@@ -141,7 +142,7 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 	}
 	german := slices.ContainsFunc(languages, func(l string) bool { return speak(l).base == "de" })
 	for i, t := range v.tokens {
-		w := word{terms: v.of(i), required: q.Match.Value == gen.TextQueryMatchAll, single: t.alone && t.script != scriptSEA}
+		w := word{terms: v.of(i), required: q.Match.Value == gen.TextQueryMatchAll, pair: t.pairs, single: t.alone && t.script != scriptSEA}
 		if t.script == "Latn" && german {
 			w.terms = append(w.terms, a.umlauts(t)...)
 		}

@@ -91,14 +91,19 @@ func (q *textQuery) measure(ctx context.Context, tx pgx.Tx, f *gen.Filter) error
 	return tx.QueryRow(ctx, fmt.Sprintf("SELECT count(*)::float8, coalesce(avg(len), 1) FROM (SELECT %s AS len FROM doc_%d d WHERE %s) d WHERE len > 0", q.length(p), q.g.id, where), p.args...).Scan(&q.n, &q.mean)
 }
 
-// Below this many documents let through no word is common (searchText of contract/openapi.yaml).
-const commonFrom = 1000
+// A word is common from one in 25 of the documents let through, a pair from one in 5, and never with fewer than 1000
+// (searchText of contract/openapi.yaml). For German and English one in 25 ranked better than one in 5 and took half the
+// time, for the pairs of Korean it ranked worse (bench/results/2026-12-14-relevance/common.txt).
+const (
+	commonWord = 25
+	commonPair = 5
+	commonFrom = 1000
+)
 
 // sort finds the common words: a question in a natural language has some that most documents have, and reading those for
 // each of them takes longer than everything else (bench/results/2026-12-14-relevance/common.txt).
 func (q *textQuery) sort(ctx context.Context, tx pgx.Tx, f *gen.Filter, from int) error {
-	most := max(int(q.n)/5, from)
-	if int(q.n) <= most {
+	if int(q.n) <= from {
 		return nil
 	}
 	p := &query{}
@@ -111,28 +116,34 @@ func (q *textQuery) sort(ctx context.Context, tx pgx.Tx, f *gen.Filter, from int
 		join = fmt.Sprintf(" JOIN doc_%d d ON d.id = w.doc", q.g.id)
 	}
 	var ask lookups
+	most := make([]int, len(q.parsed.words))
 	for i := range q.parsed.words {
-		terms, prefixes := q.parsed.words[i].counted()
+		w := &q.parsed.words[i]
+		terms, prefixes := w.counted()
 		ask.ask(i, oneOf(terms, prefixes, q.fields), 0)
+		if most[i] = max(int(q.n)/commonWord, from); w.pair {
+			most[i] = max(int(q.n)/commonPair, from)
+		}
 	}
-	rows, err := tx.Query(ctx, fmt.Sprintf("SELECT x.w, (SELECT count(*) FROM (SELECT FROM word_%d w%s WHERE w.words @@ x.q::tsquery AND %s LIMIT %d) y) FROM unnest(%s::int[], %s::text[]) x (w, q)",
-		q.g.id, join, where, most+1, p.arg(ask.w), p.arg(ask.q)), p.args...)
+	rows, err := tx.Query(ctx, fmt.Sprintf("SELECT x.w, (SELECT count(*) FROM (SELECT FROM word_%d w%s WHERE w.words @@ x.q::tsquery AND %s LIMIT x.most + 1) y) FROM unnest(%s::int[], %s::text[], %s::int[]) x (w, q, most)",
+		q.g.id, join, where, p.arg(ask.w), p.arg(ask.q), p.arg(most)), p.args...)
 	if err != nil {
 		return err
 	}
 	var common []int
-	finds := false
+	finds := 0
 	var i, n int
 	_, err = pgx.ForEachRow(rows, []any{&i, &n}, func() error {
 		w := &q.parsed.words[i]
-		if n > most && !w.required && !w.inPhrase {
+		if n > most[i] && !w.required && !w.inPhrase {
 			common = append(common, i)
-		} else if n > 0 {
-			finds = true
+		} else {
+			finds = max(finds, n)
 		}
 		return nil
 	})
-	if err != nil || !finds {
+	// One word that fills the longest page, 100 hits, is enough to leave the common ones out (contract/openapi.yaml).
+	if err != nil || finds < max(from/10, 1) {
 		return err
 	}
 	for _, i := range common {

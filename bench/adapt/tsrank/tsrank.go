@@ -161,7 +161,7 @@ func (in *input) finders(ctx context.Context, db *pgxpool.Pool) (string, error) 
 	if err := db.QueryRow(ctx, in.seen, in.filter...).Scan(&seen); err != nil {
 		return "", err
 	}
-	most := max(seen/5, 1000)
+	most := max(seen/25, 1000)
 	if seen <= most {
 		return strings.Join(in.words, " | "), nil
 	}
@@ -172,13 +172,15 @@ func (in *input) finders(ctx context.Context, db *pgxpool.Pool) (string, error) 
 	var rare []string
 	var word string
 	var n int
+	enough := false
 	_, err = pgx.ForEachRow(rows, []any{&word, &n}, func() error {
 		if n > 0 && n <= most {
 			rare = append(rare, word)
+			enough = enough || n >= 100
 		}
 		return nil
 	})
-	if len(rare) == 0 {
+	if !enough {
 		rare = in.words
 	}
 	return strings.Join(rare, " | "), err
