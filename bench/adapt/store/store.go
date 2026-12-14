@@ -19,6 +19,7 @@ import (
 
 	gearkit "github.com/ZhijieGears/gearkit/go"
 	"github.com/ZhijieGears/gearkit/go/database/dbtest"
+	"github.com/jackc/pgx/v5"
 	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ZhijieGears/search"
@@ -58,8 +59,9 @@ func open(ctx context.Context) (s *Store, err error) {
 	if err := os.MkdirAll(dir, 0o750); err != nil {
 		return nil, err
 	}
-	note := filepath.Join(dir, "search-"+os.Getenv("GEAR_TEST_POSTGRES")+"-"+key+".json")
-	lock, err := os.OpenFile(note+".lock", os.O_CREATE|os.O_RDWR, 0o600)
+	kind := "search-" + os.Getenv("GEAR_TEST_POSTGRES") + "-"
+	note := filepath.Join(dir, kind+key+".json")
+	lock, err := os.OpenFile(filepath.Join(dir, "search.lock"), os.O_CREATE|os.O_RDWR, 0o600)
 	if err != nil {
 		return nil, err
 	}
@@ -79,6 +81,9 @@ func open(ctx context.Context) (s *Store, err error) {
 	if err != nil {
 		return nil, err
 	}
+	if err := forget(ctx, db, filepath.Join(dir, kind+"*.json")); err != nil {
+		return nil, err
+	}
 	if s, err = connect(ctx, db); err == nil {
 		err = s.load(ctx, root)
 	}
@@ -91,6 +96,41 @@ func open(ctx context.Context) (s *Store, err error) {
 		return nil, err
 	}
 	return s, os.WriteFile(note, b, 0o600)
+}
+
+// forget drops the databases of earlier versions of the code, unless a program still uses one: PostgreSQL 18.7 then
+// refuses, and the next version drops it.
+func forget(ctx context.Context, now dbtest.DB, notes string) error {
+	old, err := filepath.Glob(notes)
+	if err != nil || len(old) == 0 {
+		return err
+	}
+	conn, err := pgx.Connect(ctx, now.OwnerURL)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = conn.Close(ctx) }()
+	for _, f := range old {
+		b, err := os.ReadFile(f)
+		if err != nil {
+			return err
+		}
+		var db dbtest.DB
+		if err := json.Unmarshal(b, &db); err != nil {
+			return err
+		}
+		c, err := pgx.ParseConfig(db.OwnerURL)
+		if err != nil {
+			return err
+		}
+		if _, err := conn.Exec(ctx, "DROP DATABASE IF EXISTS "+pgx.Identifier{c.Database}.Sanitize()); err != nil {
+			continue
+		}
+		if err := os.Remove(f); err != nil {
+			return err
+		}
+	}
+	return nil
 }
 
 func connect(ctx context.Context, db dbtest.DB) (*Store, error) {

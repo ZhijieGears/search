@@ -11,9 +11,16 @@ import (
 	"github.com/ZhijieGears/search/gen"
 )
 
+const walk = "SET LOCAL enable_seqscan = off; SET LOCAL enable_sort = off; SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off; SET LOCAL enable_bitmapscan = off; " +
+	"SET LOCAL ivfflat.probes = 10; SET LOCAL ivfflat.iterative_scan = relaxed_order; SET LOCAL ivfflat.max_probes = 32768"
+
 type input struct {
 	settings, sql string
 	args          []any
+	// many asks whether the filter lets more documents through than are compared one by one; exact is the statement for
+	// fewer, with the same arguments (contract/openapi.yaml, searchVectors).
+	many, exact string
+	manyArgs    []any
 }
 
 func Candidate(schema, table, script string, index bool) (func(c map[string]any) any, func(in any) any) {
@@ -35,21 +42,23 @@ func Candidate(schema, table, script string, index bool) (func(c map[string]any)
 		a := &adapt.Args{}
 		far := fmt.Sprintf("v.embedding %s %s::real[]::%s", map[string]string{"cosine": "<=>", "l2": "<->", "inner_product": "<#>"}[distance], a.Add([]float32(r.Vector.Values)), kind)
 		where := adapt.Where(a, &r.Filter)
-		in := &input{}
-		limit, order := r.Limit.Or(10), far
-		if index {
-			// Twice as many for the loose order of pgvector 1.0.0. With the default of 4 of the 20 lists it passed 39 of the 45
-			// cases, with 10 42.
-			in.settings = "SET LOCAL enable_seqscan = off; SET LOCAL enable_sort = off; SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off; SET LOCAL enable_bitmapscan = off; SET LOCAL ivfflat.probes = 16; SET LOCAL ivfflat.iterative_scan = relaxed_order; SET LOCAL ivfflat.max_probes = 32768"
-			limit *= 2
-		} else {
-			in.settings = "SET LOCAL jit = off"
-			order = "(" + far + ") + 0"
+		in := &input{settings: "SET LOCAL jit = off"}
+		limit := r.Limit.Or(10)
+		statement := func(order string, read int) string {
+			sql := fmt.Sprintf(`SELECT key, distance FROM (SELECT d.key, %s AS distance FROM %s.%s_%d v JOIN gear_search.doc_%d d ON d.id = v.doc WHERE %s ORDER BY %s LIMIT %d) x ORDER BY 2, 1 LIMIT %d`,
+				far, schema, table, id, id, where, order, read, limit)
+			if m, ok := r.MaxDistance.Get(); ok {
+				sql = fmt.Sprintf("SELECT * FROM (%s) y WHERE distance <= %g", sql, m)
+			}
+			return sql
 		}
-		in.sql = fmt.Sprintf(`SELECT key, distance FROM (SELECT d.key, %s AS distance FROM %s.%s_%d v JOIN gear_search.doc_%d d ON d.id = v.doc WHERE %s ORDER BY %s LIMIT %d) x ORDER BY 2, 1 LIMIT %d`,
-			far, schema, table, id, id, where, order, limit, r.Limit.Or(10))
-		if m, ok := r.MaxDistance.Get(); ok {
-			in.sql = fmt.Sprintf("SELECT * FROM (%s) y WHERE distance <= %s", in.sql, a.Add(m))
+		in.sql = statement("("+far+") + 0", limit)
+		if index {
+			b := &adapt.Args{}
+			in.many = fmt.Sprintf("SELECT count(*) > 10000 FROM (SELECT FROM gear_search.doc_%d d WHERE d.has_vector AND %s LIMIT 10001) x", id, adapt.Where(b, &r.Filter))
+			in.manyArgs, in.exact = b.List, in.sql
+			// Twice as many for the loose order of pgvector 1.0.0; half of the 20 lists.
+			in.sql = statement(far, 2*limit)
 		}
 		in.args = a.List
 		return in
@@ -62,7 +71,21 @@ func Candidate(schema, table, script string, index bool) (func(c map[string]any)
 			if _, err := tx.Exec(ctx, in.settings); err != nil {
 				return err
 			}
-			rows, err := tx.Query(ctx, in.sql, in.args...)
+			sql := in.sql
+			if index {
+				var many bool
+				if err := tx.QueryRow(ctx, in.many, in.manyArgs...).Scan(&many); err != nil {
+					return err
+				}
+				if many {
+					if _, err := tx.Exec(ctx, walk); err != nil {
+						return err
+					}
+				} else {
+					sql, out.Exact = in.exact, true
+				}
+			}
+			rows, err := tx.Query(ctx, sql, in.args...)
 			if err != nil {
 				return err
 			}
