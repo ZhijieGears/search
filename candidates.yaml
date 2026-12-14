@@ -7,7 +7,7 @@ load:
 functions:
   "多语言全文检索：按语言分词、高亮、分面":
     - part: 分词与归一
-      status: 进行中
+      status: 已选定
       note: >-
         把文本切成词、归一成索引与查询共用的词形，并记下它在原文里的码位位置。以空格分词的文字：UAX #29 的词、NFKC、大小写折叠、Snowball 词干（19 种语言）、去重音（越、波、法、希腊、俄、阿拉伯、希伯来等），拆开 file_name 与 example.com，去掉法、意、加泰罗尼亚语的省音；一个词按文档的语言处理，文字对不上时按索引里第一种用这种文字的语言（中文文档里的英文词）。中、日、韩与东南亚不写空格的文字：相邻两个字成对，中文先转成简体。
         怎样定的（MIRACL 与 CMRC 2018 的评测集，数字见 README 的“相关性”）：成对的字不输给词典分词（jieba、MeCab），不漏词典外的词，也不用 30 MB 以上的词典；在找到的前 400 篇里再算单字的分，超过两者。去重音在英、德、芬兰文里不降低相关性，所以各语言都去；й 是另一个字母，保留。
@@ -29,8 +29,9 @@ functions:
         new: [charabia, snowballx, lindera, thai-nlp-go, thai-break, masacento/cjk, garu]
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
       rewrite: {condition: flawed, why: "没有一个库按文字选语言、给出原文的码位位置、又不靠词典找到中日韩泰文的任何片段；切词、词干、繁转简都用现成的部件，自己写的是把它们接起来的规则"}
+      no_reference: "不同的分词器切出不同的词，没有一个与这里的词形逐个可比；用例的期望值来自 tests/make 的参照写法，词形依据 Snowball 的样例词表与 Unicode 的 CaseFolding、NFKC"
       candidates:
-        - {own: true, lang: go, uses: [github.com/clipperhouse/uax29/v2 v2.7.0, github.com/blevesearch/snowballstem v0.9.0, golang.org/x/text v0.45.0, 经 needs 调 lexical 的繁转简], note: 适配已定，不测：比的是相关性}
+        - {own: true, chosen: true, lang: go, uses: [github.com/clipperhouse/uax29/v2 v2.7.0, github.com/blevesearch/snowballstem v0.9.0, golang.org/x/text v0.45.0, 经 needs 调 lexical 的繁转简], note: 适配已定，不测：比的是相关性}
         - {name: "ICU", project: https://github.com/unicode-org/icu, version: "79.1", lang: c_cpp, license: "Unicode-3.0", fit: {extras: "按词典切中、日、泰、老挝、高棉、缅甸文，按语言的排序", released: "2026-10-22", commits: 509, license_use: project, deploy: "C/C++ 库，要 cgo 与约 30 MB 的数据", vulns: "none"}, why: "中日泰文按词典切；我们的评测里成对的字不输词典，不为它打开 cgo"}
         - {name: "Snowball 3", project: https://github.com/snowballstem/snowball, version: "3.2.1", lang: c_cpp, license: "BSD-3-Clause", fit: {extras: "多十几种语言的词干", released: "2026-12-02", commits: 535, license_use: project, deploy: "C 的编译器生成各语言的代码；Go 的代码要自己生成后放进仓库", vulns: "none"}, why: "比 snowballstem v0.9.0 多十几种语言（希腊、波兰、捷克、乌克兰、印地、波斯、印尼等），德语与法语的算法也更新；生成代码放进仓库的那一步被权限检查拒绝，留给维护者定，先用已发布的 Go 模块"}
         - {name: "snowballstem", project: https://github.com/blevesearch/snowballstem, version: "v0.9.0", lang: go, license: "BSD-3-Clause", fit: {extras: "none", released: "2020-04-04", commits: 0, license_use: project, deploy: "Go 模块，进程内，初始化不分配", vulns: "none"}, why: "选用它的 19 种语言的词干，只是一个部件：不切词、不归一；停在 Snowball 2.0"}
@@ -56,11 +57,12 @@ functions:
         - {name: "zhparser", project: https://github.com/amutu/zhparser, version: "2.3", lang: c_cpp, license: "PostgreSQL", fit: {extras: "none", released: "2025-01-24", commits: 8, license_use: project, deploy: "数据库的扩展，要编译安装，另带 SCWS 与词典；只能假定有 pgvector", vulns: "none"}, why: "只切中文，词典外的词找不到；客户的数据库上要多装一个扩展"}
         - {name: "pg_jieba", project: https://github.com/jaiminpan/pg_jieba, version: "2.0.1", lang: c_cpp, license: "BSD-3-Clause", fit: {extras: "none", released: "2018-03-29", commits: 0, license_use: project, deploy: "数据库的扩展，要写进 shared_preload_libraries", vulns: "none"}, why: "2022 年以后没有提交，PostgreSQL 16 以上没有验证过；只切中文"}
     - part: 全文检索、相关性与分面
-      status: 进行中
+      status: 已选定
       note: >-
         searchText 的查找、计数与排序：任一词或全部词、短语、排除、词首、错字、按字段加权、过滤、总数、分面、分页。词放在一个 tsvector 列的 GIN 索引里（每个词一项，词频到 2、3…128 各多一项），所以 BM25F 的分只读索引就能算；过滤出的文档先成一张表，词频、文档数、平均长度都只从它算：结果与“索引里只有看得见的文档”完全一样（behavior_test.go 用 30 个随机过滤、每个 5 组请求逐字节比对过），隐藏的文档不改变任何总数、分面、分数。常见词（超过 1000 篇且超过看得见的 1/25 都有，成对的字 1/5）在另有少见的词能找到 100 篇时不单独找文档，只在前 400 篇里加分：德文 7.1 万段上一次查询的中位数从约 320 ms 降到约 57 ms，nDCG@10 从 0.172 到 0.175（机器不空，时间只作方向）。
         用例由 tests/make 的参照写法逐篇算出（BM25F、过滤、短语、分面）；计时的 70 个是其中不带错字、高亮与原文的 40 个，加上 bench/cases/large.go 在两万篇、Zipf 分布的词上生成的 30 个（总数与分面逐篇数出）。比对只看找到哪些、各有多少；排得好不好由评测集说（README 的“相关性”）。
-        量的时候只读不写，dbtest 的服务端关了落盘也不影响；第一次跑会建好两万篇的库并留着，约半分钟，在计时之外
+        量的时候只读不写，dbtest 的服务端关了落盘也不影响；第一次跑会建好两万篇的库并留着，约半分钟，在计时之外。
+        计时（bench/results/2026-12-14-622df22，两轮，电源模式 performance，两轮里别的程序都占着约 2.7 个核；差距远大于这层干扰，没有重测）：每个用例的中位数，自己写的 18.0 / 22.7 ms，PostgreSQL 的 ts_rank 73.4 / 71.9 ms，快约 3.5 倍，而且相关性高得多（README 的“相关性”）。每个用例在 Gear 进程里的 CPU，自己写的 1.19 / 1.34 ms，ts_rank 0.26 / 0.25 ms：BM25F 的分、统计、前 400 篇的加分都在 Gear 里算，ts_rank 的分在数据库里算，数据库那边的 CPU 不在这个读数里。所以这不说明总的 CPU 更多，只说明应用这边每次检索约多 1 ms 的 CPU：每秒 100 次检索约多占 0.1 个核，数据库那边则少读每个匹配文档的 tsvector。选自己写的
       refs:
         - {title: "Robertson 与 Zaragoza 2009，The Probabilistic Relevance Framework: BM25 and Beyond", url: https://doi.org/10.1561/1500000019}
         - {title: "PostgreSQL 18 文档第 12 章 Full Text Search", url: https://www.postgresql.org/docs/18/textsearch.html}
@@ -76,8 +78,8 @@ functions:
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
       rewrite: {condition: flawed, why: "数据库自带的排序不看词有多稀少；现成的 BM25 要么是要重启数据库的扩展或不能用的许可，要么把索引放到数据库之外；没有一个只用看得见的文档算词的统计，过滤之后的分数都透露隐藏文档里的词频"}
       candidates:
-        - {own: true, lang: go, uses: [PostgreSQL 16 到 18 的 tsvector 与 GIN, github.com/jackc/pgx/v5 v5.13.0], cases: 70/70, ns: [18008985, 22732618], cpu: [1187114, 1336614], alloc: [564769, 564758], mem: [573648]}
-        - {name: "PostgreSQL 全文检索", project: https://www.postgresql.org/docs/18/textsearch.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-11-12", commits: 3446, license_use: project, deploy: "数据库自带", vulns: "none"}, cases: 70/70, ns: [73417550, 71887402], cpu: [258514, 247971], alloc: [64912, 64911], mem: [560960], why: "ts_rank 不看词有多稀少，也不看平均长度：同样的词、同样的文档，相关性明显低于 BM25（README 的“相关性”）；每个匹配的文档要读出 tsvector 才能算分"}
+        - {own: true, chosen: true, lang: go, uses: [PostgreSQL 16 到 18 的 tsvector 与 GIN, github.com/jackc/pgx/v5 v5.13.0], cases: 70/70, ns: [18008985, 22732618], cpu: [1187114, 1336614], alloc: [564769, 564758], mem: [573648]}
+        - {name: "PostgreSQL 全文检索", project: https://www.postgresql.org/docs/18/textsearch.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-11-12", commits: 3446, license_use: project, deploy: "数据库自带", vulns: "none"}, cases: 70/70, ns: [73417550, 71887402], cpu: [258514, 247971], alloc: [64912, 64911], mem: [560960], out: slower, why: "每个用例 73.4 / 71.9 ms，自己写的 18.0 / 22.7 ms；ts_rank 不看词有多稀少，也不看平均长度：同样的词、同样的文档，相关性明显低于 BM25（README 的“相关性”）；每个匹配的文档要读出 tsvector 才能算分"}
         - {name: "pg_textsearch", project: https://github.com/timescale/pg_textsearch, version: "1.6.1", lang: c_cpp, license: "PostgreSQL", fit: {extras: "Block-Max WAND 只算前几名、并行建索引", released: "2026-12-05", commits: 324, license_use: project, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库；只支持 PostgreSQL 17 到 19", vulns: "none"}, out: deploy, why: "不支持 PostgreSQL 16；客户的数据库上只能假定有 pgvector，装它要改配置、重启。过滤在排序之后，词的统计取自全部文档：分数透露隐藏文档里的词频；没有总数与分面。许可宽松、Block-Max WAND 取前几名快，项目能自己装扩展、又不按权限过滤时值得再比"}
         - {name: "ParadeDB", project: https://github.com/paradedb/paradedb, version: "0.27.2", lang: rust, license: "AGPL-3.0", fit: {extras: "tantivy 的全部查询、索引里的分面与聚合、高亮", released: "2026-12-10", commits: 1915, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "AGPL-3.0，不能随项目交付；词的统计同样取自全部文档"}
         - {name: "VectorChord-bm25", project: https://github.com/supervc-stack/VectorChord-bm25, version: "0.3.0", lang: rust, license: "AGPL-3.0 OR Elastic-2.0", fit: {extras: "Block-WeakAnd 只算前几名", released: "2025-12-15", commits: 17, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "两种许可都不能用于随项目交付的产品；只有排序，没有布尔条件与分面"}
@@ -102,7 +104,7 @@ functions:
         - {name: "SeekStorm", project: https://github.com/SeekStorm/SeekStorm, version: "5.3.0", lang: rust, license: "Apache-2.0", fit: {extras: "向量、地理、分面", released: "2026-11-28", commits: 198, license_use: project, deploy: "Rust 的库或单独的服务，索引是本机的文件", vulns: "none"}, out: deploy, why: "同 bleve：索引在数据库之外，要自己做提交、备份与多实例"}
         - {name: "MiniSearch", project: https://github.com/lucaong/minisearch, version: "7.2.0", lang: javascript, license: "MIT", fit: {extras: "错字容忍、自动补全", released: "2025-09-16", commits: 0, license_use: project, deploy: "Node.js 的服务，索引整份在内存里", vulns: "none"}, out: deploy, why: "为浏览器里的几千篇设计，索引整份在内存里，没有持久化的增量写入"}
     - part: 高亮
-      status: 进行中
+      status: 已选定
       note: >-
         searchText 与 searchHybrid 的 highlight：把原文重新分析一遍，标出查询的词（含词首、错字与整条短语），给出原文的码位位置与不切断词的节录，节录先取含不同词最多的。只分析这一页的结果，所以与索引大小无关。
         用例里整段标记的期望值由 tests/make 的参照写法算出；节录的取法由 behavior_test.go 的性质测试守着（原文的一段、不超长、不切断词、互不重叠）。不计时：适配已定
@@ -118,8 +120,9 @@ functions:
         new: none
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
       rewrite: {condition: flawed, why: "高亮要用建索引的同一套分析，现成的都绑着自己的分析器或索引"}
+      no_reference: "现成的高亮都绑着自己的分析器或索引，标不出我们的词；用例的期望值来自 tests/make 的参照写法"
       candidates:
-        - {own: true, lang: go, note: 适配已定，不测：别的都按自己的分析器或在浏览器里标，对不上我们索引里的词}
+        - {own: true, chosen: true, lang: go, note: 适配已定，不测：别的都按自己的分析器或在浏览器里标，对不上我们索引里的词}
         - {name: "PostgreSQL 全文检索", project: https://www.postgresql.org/docs/18/textsearch.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", fit: {extras: "none", released: "2026-11-12", commits: 3446, license_use: project, deploy: "数据库自带", vulns: "none"}, why: "ts_headline 按它自己的解析器重新切词，对不上我们的词；只给加了标记的文本，不给位置，原文里有同样的标记时分不开"}
         - {name: "Apache Lucene", project: https://github.com/apache/lucene, version: "10.6.1", lang: java, license: "Apache-2.0", roles: [blueprint], fit: {extras: "按句子分段、按 BM25 给段落打分", released: "2026-12-08", commits: 1090, license_use: blueprint, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "要用它的索引与分析器；节录按词的覆盖挑选的想法取自它的 UnifiedHighlighter"}
         - {name: "bleve", project: https://github.com/blevesearch/bleve, version: "v2.6.4", lang: go, license: "Apache-2.0", fit: {extras: "none", released: "2026-11-25", commits: 95, license_use: project, deploy: "Go 库，进程内", vulns: "none"}, why: "高亮要它的索引里存的位置；单独拿出来用不了"}
@@ -127,12 +130,13 @@ functions:
         - {name: "mark.js", project: https://github.com/julmot/mark.js, version: "8.11.1", lang: javascript, license: "MIT", fit: {extras: "none", released: "2018-01-11", commits: 0, license_use: project, deploy: "浏览器里的库", vulns: "none"}, why: "在网页的节点上按字面找词，不认词干与成对的字；2022 年以后没有提交"}
   "向量近邻检索":
     - part: 向量近邻检索
-      status: 进行中
+      status: 已选定
       note: >-
         searchVectors：过滤与取近邻在同一条查询里。过滤放过的有向量的文档不超过 2 万篇时逐个比较；多于它时先从 HNSW 图取最近的一百来篇（放不放过都取），放过的够数就用它们；不够时，近处放过的比例不到全体里至少放过的比例的一半，就是过滤正好挡住了问题所在的那一片，改为逐个比较，否则沿图继续走（pgvector 的迭代扫描，宽松顺序，多取一倍再排序）。走完仍不够数时也回到逐个比较，所以从不少给；回答里的 exact 说明是哪一种。每个索引自己一张表、一个图，维度与距离各定各的；向量默认存 16 位浮点（halfvec）。
         图的召回（behavior_test.go，5000 个 16 维向量聚成 5 类，前 10 个对逐个比较，每种过滤 40 次）：全部、1/2、1/10、1/50、1/100 放过时都在 0.99 以上；过滤挡住问题所在的那一类时也是 1（只沿图走是 0.62）。低于 0.95 测试就失败。
         试过没有采用的（bench/results/2026-12-14-vectors/filters.txt，20 万个 1024 维 halfvec）：binary_quantize 先粗选 1000 个再用 halfvec 排，比逐个比较快一倍到四倍，但比图慢三倍以上，过滤挡住最近的 2000 个时召回只有 0.49，还要多一张表；先减去均值再取位没有更好；ef_search 加到 1000，同样的过滤下召回 0.70 到 0.94，慢一个量级。STORAGE PLAIN 与现在的写法（toast_tuple_target 8160，向量留在行内）没有差别。
-        用例：tests/make 逐个比较算出的 15 个，加上 bench/cases/large.go 在两万个 128 维、200 个聚类上生成的 30 个（五种过滤各 6 个），距离要对、前 10 个至少对 9 个。只读不写，落盘与否不影响；两万个向量的库第一次建约半分钟，在计时之外
+        用例：tests/make 逐个比较算出的 15 个，加上 bench/cases/large.go 在两万个 128 维、200 个聚类上生成的 30 个（五种过滤各 6 个），距离要对、前 10 个至少对 9 个。只读不写，落盘与否不影响；两万个向量的库第一次建约半分钟，在计时之外。
+        计时（bench/results/2026-12-14-622df22，两轮，电源模式 performance，两轮里别的程序都占着约 2.7 个核；差距远大于这层干扰，没有重测）：每个用例的中位数，自己写的 6.4 / 6.0 ms，IVFFlat 86.5 / 87.1 ms，逐个比较 50.9 / 44.9 ms。Gear 进程里的 CPU 三者相近（0.39 / 0.38、0.35 / 0.35、0.22 / 0.21 ms）：距离都在数据库里算，Gear 这边只发语句、读回答，自己写的多一条先数过滤放过多少的语句。选自己写的
       refs:
         - {title: "pgvector 1.0.0", url: https://github.com/pgvector/pgvector}
         - {title: "Malkov 与 Yashunin 2018，HNSW", url: https://doi.org/10.1109/TPAMI.2018.2889473}
@@ -145,10 +149,11 @@ functions:
         best: {go: [coder/hnsw], rust: [Qdrant, LanceDB], c_cpp: [hnswlib, faiss, USearch], python: [Annoy], java: [jvector], javascript: [hnswlib-node]}
         new: [pgvectorscale, VectorChord, LanceDB, sqlite-vec, DiskANN, pgContext, pg_turbovec]
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
+      rewrite: {condition: flawed, why: "图与逐个比较都用 pgvector 的；只靠它，过滤挡住问题所在的那一片时图只找得到六成，窄的过滤又会少给，自己写的是选用哪一种的规则（bench/results/2026-12-14-vectors/filters.txt）"}
       candidates:
-        - {own: true, lang: go, uses: [pgvector 1.0.0 的 HNSW 与迭代扫描], cases: 45/45, ns: [6378304, 6046552], cpu: [393889, 381839], alloc: [87857, 87858], mem: [493848]}
-        - {name: "pgvector 的 IVFFlat", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured], fit: {extras: "建得快、索引小", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, ns: [86486437, 87088924], cpu: [346444, 350778], alloc: [70630, 70629], mem: [511888], why: "要在有代表性的数据之后才能建，数据分布变了要重建，空索引开始逐批写入的用法用不了；带窄的过滤时同样要改成逐个比较才不漏（只靠列表、默认读 4 个时 45 个用例过 39 个），宽的过滤要读一半的列表"}
-        - {name: "pgvector 逐个比较", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, ns: [50875995, 44858024], cpu: [219889, 206667], alloc: [39830, 39830], mem: [501136], why: "就是所选实现在过滤放过得少时用的那一半；放过的多时每次都比较全部"}
+        - {own: true, chosen: true, lang: go, uses: [pgvector 1.0.0 的 HNSW 与迭代扫描], cases: 45/45, ns: [6378304, 6046552], cpu: [393889, 381839], alloc: [87857, 87858], mem: [493848]}
+        - {name: "pgvector 的 IVFFlat", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured], fit: {extras: "建得快、索引小", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, ns: [86486437, 87088924], cpu: [346444, 350778], alloc: [70630, 70629], mem: [511888], out: slower, why: "每个用例 86.5 / 87.1 ms，自己写的 6.4 / 6.0 ms；要在有代表性的数据之后才能建，数据分布变了要重建，空索引开始逐批写入的用法用不了；带窄的过滤时同样要改成逐个比较才不漏（只靠列表、默认读 4 个时 45 个用例过 39 个），宽的过滤要读一半的列表"}
+        - {name: "pgvector 逐个比较", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, ns: [50875995, 44858024], cpu: [219889, 206667], alloc: [39830, 39830], mem: [501136], out: slower, why: "每个用例 50.9 / 44.9 ms，自己写的 6.4 / 6.0 ms；就是所选实现在过滤放过得少时用的那一半；放过的多时每次都比较全部"}
         - {name: "pgvectorscale", project: https://github.com/timescale/pgvectorscale, version: "0.9.1", lang: rust, license: "PostgreSQL", fit: {extras: "磁盘上的图（StreamingDiskANN）、二值量化", released: "2026-09-04", commits: 16, license_use: project, deploy: "数据库的扩展，在 pgvector 之外再装一个", vulns: "none"}, out: deploy, why: "客户的数据库上只能假定有 pgvector；按标签过滤要标签是一小组整数，几千个权限范围放不进。一个索引几千万个向量、内存放不下图时值得再比"}
         - {name: "VectorChord", project: https://github.com/supervc-stack/VectorChord, version: "1.1.1", lang: rust, license: "AGPL-3.0 OR Elastic-2.0", fit: {extras: "RaBitQ 量化的 IVF，亿级", released: "2026-02-28", commits: 37, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "两种许可都不能用于随项目交付的产品"}
         - {name: "pgContext", project: https://github.com/Evokoa/pgContext, version: "0.3.0", lang: rust, license: "Apache-2.0", fit: {extras: "带过滤的 HNSW", released: "2026-08-15", commits: 129, license_use: project, deploy: "数据库的扩展，PostgreSQL 17、18", vulns: "none"}, out: deploy, why: "图里边走边过滤，正是 pgvector 缺的；不支持 16、要装扩展，版本还在 0.3"}
@@ -168,7 +173,7 @@ functions:
         - {name: "Weaviate", project: https://github.com/weaviate/weaviate, version: "1.41.3", lang: go, license: "BSD-3-Clause", fit: {extras: "混合检索、模块化的向量化", released: "2026-12-10", commits: 11243, license_use: project, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, out: deploy, why: "同 Qdrant 的理由"}
   "全文加向量的混合检索":
     - part: 混合检索的融合
-      status: 进行中
+      status: 已选定
       note: >-
         searchHybrid：同一个过滤下跑 searchText 与 searchVectors，各取前若干名（candidates），按名次融合（RRF，k = 60，默认）或按分数融合（文本的分除以最高分，余弦距离从 2 量起，各自加权；只被一边找到的，另一边的分补算出来）。
         怎样定的（MIRACL 英文 799 个问题，向量用 potion-base-8M，bench/results/2026-12-14-relevance/fusion.txt）：不调权重时名次 0.313，原来的最小最大归一 0.319，用理论最小值 0.330，再补算缺的分 0.329、前 100 个的召回从 0.826 升到 0.881，所以按分数时两样都用；按名次补算没有用处（−0.001），不补。默认仍是名次：这个差别来自一个评测集与一个小模型，名次不怕哪边的分数离群。
@@ -185,8 +190,9 @@ functions:
         new: [Qdrant, bleve]
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
       rewrite: {condition: cheap, why: "公式几行，现成的都绑着自己的检索结果"}
+      no_reference: "融合要先有两边的检索结果，现成的都绑着自己的检索；用例的期望值由 tests/make 照公式（RRF、按分数）算出"
       candidates:
-        - {own: true, lang: go, note: 适配已定，不测}
+        - {own: true, chosen: true, lang: go, note: 适配已定，不测}
         - {name: "ranx", project: https://github.com/AmenRa/ranx, version: "0.3.21", lang: python, license: "MIT", fit: {extras: "二十几种融合与自动调权", released: "2025-08-07", commits: 0, license_use: project, deploy: "Python 的库", vulns: "none"}, why: "二十几种融合，为离线评测设计；几十行的公式不为它单独起 Python 服务"}
         - {name: "LangChain", project: https://github.com/langchain-ai/langchain, version: "1.6.0", lang: python, license: "MIT", fit: {extras: "none", released: "2026-12-10", commits: 2467, license_use: project, deploy: "Python 或 Node.js 的库", vulns: "none"}, why: "EnsembleRetriever 只有加权的 RRF，按文本内容认同一篇文档；要单独起服务"}
         - {name: "Qdrant", project: https://github.com/qdrant/qdrant, version: "1.20.3", lang: rust, license: "Apache-2.0", fit: {extras: "RRF 与按分布归一（DBSF）", released: "2026-12-01", commits: 2498, license_use: project, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "融合在它自己的检索里，单独用不了"}
@@ -195,7 +201,7 @@ functions:
         - {name: "bleve", project: https://github.com/blevesearch/bleve, version: "v2.6.4", lang: go, license: "Apache-2.0", fit: {extras: "none", released: "2026-11-25", commits: 95, license_use: project, deploy: "Go 库，进程内", vulns: "none"}, why: "RRF 与按分数的融合只认它自己的结果"}
   "自动补全与联想":
     - part: 自动补全
-      status: 进行中
+      status: 已选定
       note: >-
         complete：给出文档带着的补全项（标题、名字、常用的问法）里，以输入开头、某个词以输入开头或别名以输入开头的，按权重排，在同一个过滤下。每项写入时生成几个键（从每个词、每个汉字开始的其余部分，中文再加全拼与首字母，经 needs 调 lexical 的拼音），查询是 B 树上的一段范围；一到三个字的输入先沿按权重排的索引（键的前两个或三个字、权重、文本）走，每步 256 与 4096 项、边走边过滤，够数就停，过滤放过的少时再回到那段范围，结果不变：百万篇、每 5 篇一项时一个字的输入在全部放过时从 25.8 ms 降到 2.3 ms、放过 1/10 时从 63.6 ms 降到 2.1 ms，放过 1/1000 时多走一段，从 7.3 ms 升到 21.3 ms（bench/results/2026-12-14-scale/scale.txt）。读音由调用方作别名给（日文的假名、罗马字）。
         用例由 tests/make 的参照写法算出，拼音取自 CC-CEDICT。不计时：适配已定
@@ -211,8 +217,9 @@ functions:
         new: [Meilisearch]
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
       rewrite: {condition: flawed, why: "现成的补全都是内存里或另存的结构，不和文档一起写、一起删，也不在查询里按权限过滤；剩下的就是一张键的表与一个 B 树范围"}
+      no_reference: "没有一个现成的补全在同一个过滤下、同样的键与权重给出结果；用例的期望值来自 tests/make 的参照写法，拼音取自 CC-CEDICT"
       candidates:
-        - {own: true, lang: go, uses: [PostgreSQL 的 B 树, 经 needs 调 lexical 的拼音与繁转简], note: 适配已定，不测}
+        - {own: true, chosen: true, lang: go, uses: [PostgreSQL 的 B 树, 经 needs 调 lexical 的拼音与繁转简], note: 适配已定，不测}
         - {name: "pg_trgm", project: https://www.postgresql.org/docs/18/pgtrgm.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", fit: {extras: "中间匹配、按相似度容错", released: "2026-11-12", commits: 3446, license_use: project, deploy: "PostgreSQL 自带的 contrib 扩展，不一定装了", vulns: "none"}, why: "一两个字的输入抽不出三元组，用不上索引，补全正是从一两个字开始；拼音与首字母照样要另存键"}
         - {name: "vellum", project: https://github.com/blevesearch/vellum, version: "v1.2.1", lang: go, license: "Apache-2.0", fit: {extras: "按编辑距离的自动机", released: "2026-11-02", commits: 2, license_use: project, deploy: "Go 库，进程内", vulns: "none"}, why: "不可改的 FST：加一项要重建；没有过滤与权重的次序"}
         - {name: "go-radix", project: https://github.com/armon/go-radix, version: "v1.0.0", lang: go, license: "MIT", fit: {extras: "none", released: "2018-08-24", commits: 0, license_use: project, deploy: "Go 库，进程内", vulns: "none"}, why: "内存里的树，每个进程一份，不和文档一起提交；没有过滤"}

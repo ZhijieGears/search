@@ -103,6 +103,7 @@
 - **BM25 的扩展都没选**：pg_textsearch（许可宽松、最快）要 PostgreSQL 17 以上、改 `shared_preload_libraries` 并重启，过滤在排序之后，词的统计取自全部文档；ParadeDB 是 AGPL，VectorChord-bm25 是 AGPL 或 ELv2。客户自己的服务器上只能假定有 pgvector。
 - **单独的检索服务与嵌入的引擎没选**：多一份数据、一条同步链路与一套备份，乘以客户数；没有一个在过滤之后还能让分数不透露隐藏的文档。一个索引到几千万篇、或延迟不够时，先看 OpenSearch。
 - **向量用 pgvector 的 HNSW 加逐个比较**：过滤放过的少时逐个比较又快又准，多时走图；IVFFlat 要先有数据才能建。
+- **计时**（`bench/results/2026-12-14-622df22`，两轮，电源模式 performance，两轮里别的程序都占着约 2.7 个核，差距远大于这层干扰）：全文检索每个用例的中位数，这个 Gear 18.0 / 22.7 ms，PostgreSQL 的 `ts_rank` 73.4 / 71.9 ms；向量近邻，这个 Gear 6.4 / 6.0 ms，IVFFlat 86.5 / 87.1 ms，逐个比较 50.9 / 44.9 ms。全文检索在 Gear 进程里每个用例用 1.2 到 1.3 ms 的 CPU，`ts_rank` 0.25 ms：分数、统计与前 400 篇的加分在 Gear 里算，`ts_rank` 的分在数据库里算，读数不含数据库的 CPU；应用这边每秒 100 次检索约多占 0.1 个核。加载：全部加载单位 97 ms、8.3 MB，其中 lexical 86 ms。
 - **查询快慢**：见“规模”。只要前几名、不要精确的总数时，嵌入的引擎快一两个量级。
 
 用 devkit 的 `gearbench` 量（用法与 `bench/` 的约定见 devkit 的 README），原始输出在 `bench/results/`；报“可以测了”之前跑 `gearbench -check <部分名>…`。`bench/` 的分工：
