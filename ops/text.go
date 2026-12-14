@@ -118,8 +118,8 @@ func (q *textQuery) build(where string) {
 	for i, f := range q.fields {
 		lens[i] = fmt.Sprintf("d.lens[%d] * %s::float8", f+1, q.arg(q.weights[f]))
 	}
-	q.cte("v", "SELECT d.id, %s AS len FROM doc_%d d WHERE %s", strings.Join(lens, " + "), id, where)
-	q.cte("s", "SELECT count(*)::float8 AS n, avg(len) AS len FROM v WHERE len > 0")
+	length := strings.Join(lens, " + ")
+	q.cte("s", "SELECT count(*)::float8 AS n, avg(len) AS len FROM (SELECT %s AS len FROM doc_%d d WHERE %s) d WHERE len > 0", length, id, where)
 
 	var asked lookups
 	required := 0
@@ -143,7 +143,7 @@ func (q *textQuery) build(where string) {
 			CROSS JOIN LATERAL (SELECT d.doc FROM word_%d d WHERE d.words @@ x.q::tsquery OFFSET 0) p`, q.arg(l.w), q.arg(l.q), q.arg(l.add), id)
 	}
 	q.cte("t", "%s", found(&asked))
-	q.cte("m", "SELECT t.w, t.doc, v.len, sum(t.add) AS tf FROM t JOIN v ON v.id = t.doc GROUP BY 1, 2, 3")
+	q.cte("m", "SELECT t.w, t.doc, %s AS len, t.tf FROM (SELECT w, doc, sum(add) AS tf FROM t GROUP BY 1, 2) t JOIN doc_%d d ON d.id = t.doc WHERE %s", length, id, where)
 	q.cte("i", "SELECT m.w, %s AS idf FROM m, s GROUP BY m.w, s.n", inverse("s.n", "count(*)"))
 
 	var narrow []string
@@ -234,7 +234,7 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 	}
 	if limit > 0 {
 		parts = append(parts, fmt.Sprintf(`(SELECT 0, d.id, d.key, t.score, t.len FROM (SELECT * FROM r ORDER BY score DESC FETCH FIRST (%s::bigint) ROWS WITH TIES) t
-			JOIN doc_%d d ON d.id = t.doc ORDER BY t.score DESC, d.key LIMIT %s)`, q.arg(last), q.g.id, q.arg(last)))
+			CROSS JOIN LATERAL (SELECT id, key FROM doc_%d WHERE id = t.doc OFFSET 0) d ORDER BY t.score DESC, d.key LIMIT %s)`, q.arg(last), q.g.id, q.arg(last)))
 	}
 	for k, f := range facets {
 		i, field := filterField(&q.g.settings, f.Field)
