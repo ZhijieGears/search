@@ -68,7 +68,6 @@ func (s *Store) SearchHybrid(ctx context.Context, req *gen.SearchHybridRequest) 
 func fuse(words []textHit, near []vectorHit, f gen.Fusion) []*fused {
 	wt, wv := f.TextWeight.Or(1), f.VectorWeight.Or(1)
 	byScore := f.Method.Value == gen.FusionMethodScore
-	// The share of a candidate between the least and the greatest; candidates that are all alike count in full.
 	share := func(x, least, greatest float64) float64 {
 		if greatest == least {
 			return 1

@@ -9,7 +9,6 @@ const model = "example@1"
 
 var kinds = []string{"cosine", "inner_product", "l2"}
 
-// Eighths are exact in binary16, so the reference and the index compare the same numbers.
 func direction(d *dice) []float64 {
 	v := make([]float64, 5)
 	for i := range v {
@@ -27,7 +26,6 @@ func vectors(s *suite) {
 			doc.vector = direction(&d)
 		}
 	}
-	// Two at the same distance from everything stand in the order of their keys.
 	docs[11].vector = docs[12].vector
 	filters := []object{{"name": "shelf", "type": "keyword", "facet": true}, {"name": "reader", "type": "keyword"}, {"name": "price", "type": "number"}, {"name": "added", "type": "time"}}
 	for i, kind := range kinds {

@@ -1,5 +1,5 @@
-// Package tsrank searches with what PostgreSQL has itself: to_tsvector with positions and weights in a GIN index,
-// tsquery, and ts_rank divided by 1 + the logarithm of the length (PostgreSQL 18, chapter 12).
+// Package tsrank searches with what PostgreSQL 18.7 has itself: to_tsvector with positions and weights in a
+// GIN index, tsquery, and ts_rank divided by 1 + the logarithm of the length.
 package tsrank
 
 import (
@@ -15,7 +15,7 @@ import (
 	"github.com/ZhijieGears/search/gen"
 )
 
-// The english configuration of PostgreSQL leaves out stop words, which the cases look for, so this one has none.
+// The english configuration of PostgreSQL 18.7 leaves out stop words, which the cases look for, so this one has none.
 const script = `
 DO $$ BEGIN
   IF NOT EXISTS (SELECT FROM pg_ts_config c JOIN pg_namespace n ON n.oid = c.cfgnamespace WHERE cfgname = 'words' AND nspname = 'bench_tsrank') THEN
@@ -112,7 +112,6 @@ func Prepare(c map[string]any) any {
 		parts = append(parts, "("+strings.Join(words, with)+")")
 	}
 	for _, p := range r.Query.Phrases {
-		// The words of a phrase are words of the query: a document with the phrase is found without the others.
 		if len(parts) > 0 {
 			parts = parts[:0]
 		}
@@ -143,7 +142,7 @@ func Prepare(c map[string]any) any {
 }
 
 func Run(v any) any {
-	in := v.(*input)
+	in, _ := v.(*input)
 	out := &gen.TextHits{Hits: []gen.TextHit{}, Facets: make([]gen.Facet, len(in.facets))}
 	for i, f := range in.facets {
 		out.Facets[i] = gen.Facet{Field: f.Field, Values: []gen.FacetValue{}}

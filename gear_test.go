@@ -28,7 +28,6 @@ import (
 	"github.com/ZhijieGears/search/internal/lexdata"
 )
 
-// configured gives c a database of its own and the lexical Gear.
 func configured(t testing.TB, c gearkit.Config) (gearkit.Config, dbtest.DB) {
 	t.Helper()
 	c, err := lexdata.Config(c)

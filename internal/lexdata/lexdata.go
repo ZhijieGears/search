@@ -1,5 +1,3 @@
-// Package lexdata gives the tests and benches of the Gear the lexical Gear with the two data packages the search
-// uses (gear.yaml, needs).
 package lexdata
 
 import (

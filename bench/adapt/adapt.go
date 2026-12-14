@@ -1,5 +1,3 @@
-// Package adapt has what the candidates share: the filter of a request as a condition on the Gear's documents, which
-// every candidate in the same database can use.
 package adapt
 
 import (
@@ -12,8 +10,6 @@ import (
 	"github.com/ZhijieGears/search/gen"
 )
 
-// Fields are the filter fields of the benches' indexes, in the order of their settings; number and time fields have
-// their values in d.numbers.
 var Fields = map[string][]gen.FilterFieldType{
 	"shelf": {gen.FilterFieldTypeKeyword}, "reader": {gen.FilterFieldTypeKeyword}, "group": {gen.FilterFieldTypeKeyword},
 	"price": {gen.FilterFieldTypeNumber}, "added": {gen.FilterFieldTypeTime},

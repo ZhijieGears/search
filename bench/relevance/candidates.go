@@ -21,7 +21,6 @@ import (
 
 type loader func(ctx context.Context, g *search.Gear, db dbtest.DB, language string, docs []text) (candidate, error)
 
-// The names are those of candidates.yaml; what stands in brackets is how the candidate was set up.
 var candidates = []struct {
 	name string
 	load loader

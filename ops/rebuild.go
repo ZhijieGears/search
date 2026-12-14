@@ -40,8 +40,6 @@ func (s *Store) StartRebuild(ctx context.Context, req *gen.StartRebuildRequest) 
 	return s.index(ctx, req.Index)
 }
 
-// remaining counts the documents that the rebuild has not got yet. Those beyond copied_to that were put since it
-// began are in it already.
 func remaining(ctx context.Context, tx pgx.Tx, gs []*generation) (n int64, err error) {
 	err = tx.QueryRow(ctx, fmt.Sprintf(`SELECT count(*) FROM doc_%d d WHERE d.id > $1 AND NOT EXISTS (SELECT FROM doc_%d n WHERE n.key = d.key)`, gs[0].id, gs[1].id), gs[1].copiedTo).Scan(&n)
 	return n, err
@@ -110,7 +108,8 @@ func (s *Store) copySome(ctx context.Context, index gen.Name, limit int) (copied
 		if len(sources) == 0 {
 			return nil
 		}
-		// What changed since it was read has been put into the rebuild as well, what is gone stays out.
+		// What changed since it was read has been put into the rebuild as well, what is gone stays out (contract/openapi.yaml,
+		// startRebuild).
 		ids, digests := make([]int64, len(sources)), make([][]byte, len(sources))
 		for i, d := range sources {
 			ids[i], digests[i] = d.id, d.digest
@@ -268,7 +267,6 @@ func (s *Store) CancelRebuild(ctx context.Context, req *gen.IndexRequest) (*gen.
 	return s.index(ctx, req.Index)
 }
 
-// unswept lets a call be repeated that changed the state and then could not drop the tables.
 func unswept(ctx context.Context, tx pgx.Tx, index gen.Name) error {
 	var left bool
 	err := tx.QueryRow(ctx, "SELECT EXISTS (SELECT FROM search_index i JOIN generation g ON g.index_id = i.id WHERE i.name = $1 AND g.state = 'retired')", string(index)).Scan(&left)
@@ -283,8 +281,8 @@ func setState(ctx context.Context, tx pgx.Tx, g *generation, state string) error
 	return err
 }
 
-// sweep drops the tables of retired generations. It is a transaction of its own after the switch has committed: the
-// drop waits for the searches still reading them, and new ones already read the other generation.
+// The drop waits for the searches still reading the tables (PostgreSQL 18, section 13.3), so it is a transaction of its own
+// after the switch has committed: new searches already read the other generation.
 func (s *Store) sweep(ctx context.Context, index gen.Name) error {
 	return again(ctx, func() error {
 		_, err := s.pool.Exec(ctx, `WITH gone AS (DELETE FROM generation g USING search_index i WHERE g.index_id = i.id AND i.name = $1 AND g.state = 'retired' RETURNING g.id)

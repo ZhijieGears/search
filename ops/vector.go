@@ -9,7 +9,6 @@ import (
 // The greatest number of IEEE 754 binary16, which halfvec of pgvector 1.0.0 stores.
 const maxHalf = 65504
 
-// checkVector holds a vector against every generation with vectors of its model; there has to be one.
 func checkVector(what string, model gen.Model, values gen.VectorValues, gs []*generation) error {
 	found, any := false, false
 	for _, g := range gs {
@@ -43,5 +42,5 @@ func checkVector(what string, model gen.Model, values gen.VectorValues, gs []*ge
 	return nil
 }
 
-// Smaller values become zero in binary16: half of the least subnormal, 2^-25.
+// Smaller values become zero in binary16 (IEEE 754).
 const minHalf = 0x1p-24

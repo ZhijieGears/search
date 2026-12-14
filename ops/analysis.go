@@ -18,18 +18,16 @@ import (
 // indexes built before say outdated (contract/openapi.yaml, Index).
 const AnalysisVersion = 1
 
-// Lexical is what the analysis uses of the lexical Gear (gear.yaml, needs).
 type Lexical interface {
 	Simplify(ctx context.Context, texts []string) ([]string, error)
 	Pinyin(ctx context.Context, texts []string) ([][]Syllable, error)
 }
 
-// Syllable is one Chinese character with its reading, without tone marks.
 type Syllable struct{ Char, Reading string }
 
 // token is a word, or in a script that writes no spaces a pair of neighbouring characters; the last character of a
 // run of them is a token alone besides. start and end are code points of the text, text is its compatibility form
-// (UAX #15, NFKC).
+// (NFKC, https://www.unicode.org/reports/tr15/).
 type token struct {
 	start, end   int
 	text         string
@@ -225,8 +223,8 @@ func dotted(out []token, t token, word string) []token {
 	return out
 }
 
-// analyzer turns the words of a text into the terms that are stored and looked up. languages are those of the
-// index; a word belongs to the first of the document's language and these that is written in the word's script.
+// languages are those of the index; a word belongs to the first of the document's language and these that is written in
+// its script (contract/openapi.yaml, Settings).
 type analyzer struct {
 	tags      []string
 	languages []spoken
@@ -301,8 +299,8 @@ func (a *analyzer) terms(ctx context.Context, ts []token, lang string) ([]string
 	return out, a.simplify(ctx, out, chinese)
 }
 
-// character gives the first character of a pair, or the one that stands alone. The marks that the scripts of
-// South-East Asia write around a letter make their pairs say as much as a word: theirs add nothing.
+// The characters of the scripts of South-East Asia add nothing to the pairs: nDCG@10 of 733 Thai queries fell from
+// 0.470 to 0.469 (bench/results/2026-12-14-relevance/analysis.txt).
 func character(t token, term string) (string, bool) {
 	if !t.pairs || t.script == scriptSEA || term == "" {
 		return "", false
@@ -311,8 +309,9 @@ func character(t token, term string) (string, bool) {
 	return term[:n], true
 }
 
-// Documents mix both ways to write Chinese, so terms are stored in the simplified one. Characters are converted one
-// by one, not by phrase: a pair does not show the phrase, and it must come out the same in a query.
+// Documents mix both ways to write Chinese, so terms are stored in the simplified one. Characters are converted one by
+// one, not by phrase (OpenCC 1.1 looks for phrases first): a pair does not show the phrase, and it must come out the
+// same in a query.
 func (a *analyzer) simplify(ctx context.Context, terms []string, at []int) error {
 	var chars []string
 	for _, i := range at {

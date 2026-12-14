@@ -34,7 +34,6 @@ type collection struct {
 	relevant      map[string]map[string]float64
 }
 
-// candidate answers the keys of the first 100 documents for a query.
 type candidate func(ctx context.Context, query string) ([]string, error)
 
 func main() {

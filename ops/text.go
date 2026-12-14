@@ -20,14 +20,11 @@ const (
 	b  = 0.75
 )
 
-// textQuery is the common part of the statements a text search is made of. The table expression r holds the
-// documents found with their scores.
 type textQuery struct {
 	*query
-	g      *generation
-	parsed *parsed
-	fields []int
-	// weights are those of all text fields, 0 for one that is not searched.
+	g       *generation
+	parsed  *parsed
+	fields  []int
 	weights []float64
 	with    []string
 }
@@ -68,8 +65,7 @@ func (s *Store) textQuery(ctx context.Context, tx pgx.Tx, g *generation, t *gen.
 	return q, nil
 }
 
-// settle decides for each word that has other terms whether they count: only when no document let through has the
-// word itself, and then those that one has.
+// typos of contract/openapi.yaml: the other terms count only when no document let through has the word itself.
 func (q *textQuery) settle(ctx context.Context, tx pgx.Tx, f *gen.Filter) error {
 	var ask lookups
 	var others []string
@@ -97,7 +93,7 @@ func (q *textQuery) settle(ctx context.Context, tx pgx.Tx, f *gen.Filter) error 
 	if err != nil {
 		return err
 	}
-	var i int32
+	var i int
 	var other string
 	_, err = pgx.ForEachRow(rows, []any{&i, &other}, func() error {
 		w := &q.parsed.words[i]
@@ -140,8 +136,8 @@ func (q *textQuery) build(where string) {
 			asked.count(i, w.terms, q.fields, q.weights)
 		}
 	}
-	// Each question is put by itself, OFFSET 0 sees to that, and only then are the documents let through taken from
-	// the answers: what the planner knows of the column says nothing about one word. v decides who is seen.
+	// OFFSET 0 has PostgreSQL 18.7 answer each question by itself from the index; only then are the documents let through taken
+	// from the answers. What the planner knows of the column says nothing about one word.
 	found := func(l *lookups) string {
 		return fmt.Sprintf(`SELECT x.w, p.doc, x.add FROM unnest(%s::int[], %s::text[], %s::float8[]) x (w, q, add)
 			CROSS JOIN LATERAL (SELECT d.doc FROM word_%d d WHERE d.words @@ x.q::tsquery OFFSET 0) p`, q.arg(l.w), q.arg(l.q), q.arg(l.add), id)
@@ -166,16 +162,16 @@ func (q *textQuery) build(where string) {
 	}
 	having := ""
 	if required > 0 {
-		list := make([]int32, 0, required)
+		list := make([]int, 0, required)
 		for i, w := range q.parsed.words {
 			if w.required {
-				list = append(list, int32(i))
+				list = append(list, i)
 			}
 		}
 		having = fmt.Sprintf(" HAVING count(*) FILTER (WHERE m.w = ANY(%s::int[])) = %d", q.arg(list), required)
 	}
-	// The order of the sum is free, and with it the last bits of the score; documents that are alike must not be told
-	// apart by them.
+	// PostgreSQL 18 sums in any order (section 9.21), which changes the last bits; documents that are alike must not be told apart
+	// by them.
 	q.cte("r", "SELECT m.doc, m.len, "+rounded("sum(i.idf * "+saturated("m")+")")+` AS score
 		FROM m JOIN i USING (w) CROSS JOIN s WHERE %s GROUP BY m.doc, m.len%s`, strings.Join(narrow, " AND "), having)
 }
@@ -190,7 +186,6 @@ func saturated(of string) string {
 	return fmt.Sprintf("%v * %s.tf / (%s.tf + %v * (%v + %v * %s.len / s.len))", k1+1, of, of, k1, 1-b, b, of)
 }
 
-// phrase finds the documents that have every term of one of its ways, and looks the run of them up in their text.
 func (q *textQuery) phrase(name string, p phrase) {
 	parts := make([]string, len(p.ways))
 	for i, way := range p.ways {
@@ -274,7 +269,7 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 	if err != nil {
 		return nil, err
 	}
-	// UNION ALL promises no order.
+	// UNION ALL of PostgreSQL 18 promises no order (section 7.5).
 	slices.SortFunc(out.hits, byScore)
 	for _, f := range out.facets {
 		slices.SortFunc(f.Values, func(a, b gen.FacetValue) int {

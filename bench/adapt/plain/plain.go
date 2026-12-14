@@ -1,4 +1,3 @@
-// Package plain asks a table of vectors for the nearest ones in one statement, with or without an index.
 package plain
 
 import (
@@ -39,7 +38,8 @@ func Candidate(schema, table, script string, index bool) (func(c map[string]any)
 		in := &input{}
 		limit, order := r.Limit.Or(10), far
 		if index {
-			// Twice as many for the loose order, as the Gear asks its graph. Of the 20 lists it has to read 16: with the default, 4, it passed 39 of the 45 cases, with 10 42.
+			// Twice as many for the loose order of pgvector 1.0.0. With the default of 4 of the 20 lists it passed 39 of the 45
+			// cases, with 10 42.
 			in.settings = "SET LOCAL enable_seqscan = off; SET LOCAL enable_sort = off; SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off; SET LOCAL enable_bitmapscan = off; SET LOCAL ivfflat.probes = 16; SET LOCAL ivfflat.iterative_scan = relaxed_order; SET LOCAL ivfflat.max_probes = 32768"
 			limit *= 2
 		} else {
@@ -55,7 +55,7 @@ func Candidate(schema, table, script string, index bool) (func(c map[string]any)
 		return in
 	}
 	run := func(v any) any {
-		in := v.(*input)
+		in, _ := v.(*input)
 		out := &gen.VectorHits{Exact: !index}
 		ctx := context.Background()
 		err := pgx.BeginTxFunc(ctx, store.Open().Owner, pgx.TxOptions{AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {

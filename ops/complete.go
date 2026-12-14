@@ -13,8 +13,6 @@ import (
 	"github.com/ZhijieGears/search/gen"
 )
 
-// A completion is found through keys, each beginning at one of its words: in its own letters, in pinyin, and by the
-// initials of the pinyin. The first byte tells them apart.
 const (
 	keyText     = "t"
 	keyPinyin   = "p"
@@ -28,7 +26,6 @@ func (a *analyzer) chinese() bool {
 	return slices.ContainsFunc(a.languages, func(s spoken) bool { return s.base == "zh" })
 }
 
-// typed brings a text to the letters completions are compared in.
 func (a *analyzer) typed(ctx context.Context, texts []string) ([]string, error) {
 	out := make([]string, len(texts))
 	all := make([]int, len(texts))
@@ -83,7 +80,7 @@ func addCompletions(ctx context.Context, a *analyzer, rows []*row, docs []gen.Do
 	}
 	for i, e := range entries {
 		for _, k := range completionKeys(letters[i], sounds[i]) {
-			c := completion{k, e.text, int32(e.weight)}
+			c := completion{k, e.text, e.weight}
 			if !slices.Contains(e.row.completions, c) {
 				e.row.completions = append(e.row.completions, c)
 			}
@@ -112,7 +109,6 @@ func completionKeys(text string, sounds []Syllable) []string {
 	return out
 }
 
-// spell writes each character in pinyin and as its initial; letters and digits stand for themselves.
 func spell(runes []rune, sounds []Syllable) (full, initials []string) {
 	full, initials = make([]string, len(runes)), make([]string, len(runes))
 	for i, r := range runes {

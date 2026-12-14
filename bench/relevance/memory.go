@@ -20,10 +20,8 @@ import (
 	"github.com/ZhijieGears/search"
 )
 
-// split makes the words of a text; what it compares is only the ways to cut text without spaces.
 type split func(ctx context.Context, text string) ([]string, error)
 
-// runs calls f with each run of characters written without spaces, or of other letters and digits.
 func runs(text string, f func(run string, unspaced bool) error) error {
 	kind := func(r rune) int {
 		switch {
@@ -122,7 +120,6 @@ func both(a, b func(string) (split, error), language string) (split, error) {
 	}, nil
 }
 
-// memory ranks by BM25 as the Gear does (k1 1.2, b 0.75), on words cut in one way.
 func memory(cut func(language string) (split, error)) loader {
 	return func(ctx context.Context, _ *search.Gear, _ dbtest.DB, language string, docs []text) (candidate, error) {
 		words, err := cut(language)

@@ -14,18 +14,18 @@ import (
 )
 
 func main() {
-	if err := run(); err != nil {
-		fmt.Fprintln(os.Stderr, err)
-		os.Exit(1)
-	}
+	fmt.Fprintln(os.Stderr, run())
+	os.Exit(1)
 }
 
+// run does not come back when all goes well: bench.Load of devkit v0.17.0 ends the program. The database goes a day
+// later (dbtest of gearkit v0.7.0).
 func run() error {
 	eager, err := lexdata.Config(gearkit.LoadModes()["eager"])
 	if err != nil {
 		return err
 	}
-	db, drop, err := dbtest.Create(context.Background(), "search", search.Migrations)
+	db, _, err := dbtest.Create(context.Background(), "search", search.Migrations)
 	if err != nil {
 		return err
 	}
@@ -38,5 +38,5 @@ func run() error {
 		_, units, err := search.New("", c)
 		return units, err
 	})
-	return drop()
+	return nil
 }

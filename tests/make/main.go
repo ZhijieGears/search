@@ -35,7 +35,6 @@ func step(operation string, request object) object {
 	return object{"operation": operation, "request": request}
 }
 
-// expect adds a case; response is the whole expected answer.
 func (s *suite) expect(operation, note, fixture string, given []object, request, response object) {
 	c := object{"note": note, "source": "reference", "request": request}
 	for k, v := range response {

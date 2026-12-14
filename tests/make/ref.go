@@ -7,10 +7,8 @@ import (
 	"strings"
 )
 
-// piece is a stretch of text with the term it is found by; term is empty for what stands between words.
 type piece struct{ text, term string }
 
-// term of a text with its position in code points.
 type term struct {
 	name       string
 	start, end int
@@ -20,7 +18,6 @@ type field struct {
 	name  string
 	text  string
 	terms []term
-	// pairs says that each term begins with the character at its place.
 	pairs bool
 }
 
@@ -38,7 +35,8 @@ func compose(name string, pieces []piece) field {
 	return f
 }
 
-// pairs is a text in a script without spaces: each two neighbours of a run, and the last one alone.
+// pairs is a text in a script without spaces (contract/openapi.yaml, searchText): each two neighbours of a run, and the
+// last one alone.
 func pairs(name, text string, simple map[rune]rune) field {
 	f := field{name: name, text: text, pairs: true}
 	r := []rune(text)
@@ -111,7 +109,6 @@ func (d *document) listed(order []string) []object {
 	return out
 }
 
-// condition says whether a document may be seen, beside the filter that says it in a request.
 type condition struct {
 	request object
 	holds   func(d *document) bool
@@ -127,7 +124,6 @@ func exists(field string, yes bool) condition {
 	return condition{object{"field": field, "exists": yes}, func(d *document) bool { return (len(d.attributes[field]) > 0) == yes }}
 }
 
-// between compares through value, which brings the strings of the field into an order.
 func between(field, from, to string, value func(string) float64) condition {
 	r := object{"field": field}
 	if from != "" {
@@ -166,13 +162,10 @@ func not(c condition) condition {
 	return condition{object{"not": c.request}, func(d *document) bool { return !c.holds(d) }}
 }
 
-// asked is one word of a query: any of the terms, a term beginning with one of the prefixes, and, if no document let
-// through has any of those, any of the others.
 type asked struct {
 	terms, prefixes, others []string
 	phraseOnly              bool
-	// single is one character, which every pair beginning with it has.
-	single bool
+	single                  bool
 }
 
 func (a asked) is(t string, others bool) bool {
@@ -207,7 +200,6 @@ type scored struct {
 	score float64
 }
 
-// steps are the counts of a word in a field that the contract tells apart.
 func steps(n int) float64 {
 	last := 0
 	for _, c := range []int{1, 2, 3, 4, 5, 6, 7, 8, 10, 12, 16, 24, 32, 64, 128} {
@@ -251,7 +243,6 @@ func text(docs []*document, s *search) []scored {
 			}
 			for _, d := range visible {
 				for _, f := range s.fields {
-					// Each way to write a word is counted for itself; a beginning or a word with a typo counts once.
 					if others || w.single || w.prefixes != nil {
 						if slices.ContainsFunc(d.field(f).terms, func(t term) bool { return w.is(t.name, others) }) {
 							counts[d] += weight(f)
@@ -283,7 +274,6 @@ func text(docs []*document, s *search) []scored {
 		}
 		out = append(out, scored{d, rounded(x, 1e6)})
 	}
-	// The characters of pairs, among the documents found: there are never more than the 1000 of the contract here.
 	for _, c := range s.characters {
 		counts := map[*document]float64{}
 		for _, h := range out {
@@ -318,7 +308,6 @@ func occurrences(f *field, is func(string) bool) int {
 	return n
 }
 
-// runs finds a phrase: its terms one after the other in one field.
 func (s *search) runs(d *document, phrase []string) map[string][][2]int {
 	out := map[string][][2]int{}
 	for _, f := range s.fields {
@@ -459,7 +448,6 @@ func distance(kind string, a, b []float64) float64 {
 	return math.Sqrt(square)
 }
 
-// nearest compares the vector with that of every document let through.
 func nearest(docs []*document, kind string, v []float64, c condition, limit int) []scored {
 	out := []scored{}
 	for _, d := range docs {

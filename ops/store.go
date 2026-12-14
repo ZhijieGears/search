@@ -14,10 +14,8 @@ import (
 )
 
 type Store struct {
-	pool    *pgxpool.Pool
-	lexical Lexical
-	// ExactUpTo is how many documents a filter may let through for a vector search to compare with each of them;
-	// the tests walk the graph with fewer.
+	pool      *pgxpool.Pool
+	lexical   Lexical
 	ExactUpTo int
 }
 
@@ -62,8 +60,8 @@ func state(err error) string {
 
 const attempts = 5
 
-// again runs an operation that is one transaction until it met none of the states another transaction can put it in:
-// the tables of a generation went between looking it up and reading it, or two writers waited for each other.
+// Another transaction can leave one in these states, each of which ends when it is run again (PostgreSQL 18, section
+// 13.5): two writers waited for each other, or the tables of a generation went between looking it up and reading it.
 func again(ctx context.Context, f func() error) error {
 	for try := 1; ; try++ {
 		err := f()
@@ -77,14 +75,13 @@ func again(ctx context.Context, f func() error) error {
 	}
 }
 
-// Every statement is planned with its arguments, which differ too much from request to request for one plan. The
-// JIT of PostgreSQL 18 takes longer to compile these queries than to run them.
+// Every statement is planned with its arguments, which differ too much from request to request for one plan. The JIT of
+// PostgreSQL 18.7 takes longer to compile these queries than to run them.
 const readSettings = `SET LOCAL plan_cache_mode = force_custom_plan; SET LOCAL jit = off; SET LOCAL work_mem = '32MB'`
 
-// Writes look rows up by their keys, however little the statistics of a new table say.
+// Writes look rows up by their keys, however little the statistics of a new table say (PostgreSQL 18, section 14.2).
 const writeSettings = `SET LOCAL plan_cache_mode = force_custom_plan; SET LOCAL jit = off; SET LOCAL enable_seqscan = off; SET LOCAL enable_hashjoin = off; SET LOCAL enable_mergejoin = off`
 
-// read runs f on one snapshot of the generation that serves.
 func (s *Store) read(ctx context.Context, index gen.Name, f func(tx pgx.Tx, g *generation) error) error {
 	return again(ctx, func() error {
 		return pgx.BeginTxFunc(ctx, s.pool, pgx.TxOptions{IsoLevel: pgx.RepeatableRead, AccessMode: pgx.ReadOnly}, func(tx pgx.Tx) error {
@@ -102,7 +99,6 @@ func (s *Store) read(ctx context.Context, index gen.Name, f func(tx pgx.Tx, g *g
 
 type lock string
 
-// Writers of documents share the index; who changes its generations has it alone.
 const (
 	lockShared    lock = " FOR SHARE OF i"
 	lockExclusive lock = " FOR UPDATE OF i"
@@ -126,7 +122,6 @@ func (s *Store) write(ctx context.Context, index gen.Name, l lock, f func(tx pgx
 	})
 }
 
-// generations gives the one that serves and, if there is one, the one being built.
 func generations(ctx context.Context, tx pgx.Tx, index gen.Name) ([]*generation, error) {
 	rows, err := tx.Query(ctx, `SELECT g.id, g.state, g.settings, g.analysis, g.copied_to FROM search_index i JOIN generation g ON g.index_id = i.id
 		WHERE i.name = $1 AND g.state <> 'retired' ORDER BY g.state DESC`, string(index))

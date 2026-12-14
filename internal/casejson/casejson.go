@@ -18,8 +18,6 @@ import (
 // (Setup).
 var NotCompared = []string{"request", "params", "note", "source", "fixture", "given"}
 
-// Setup makes what a case finds in the database: its fixture, a file of tests/fixtures that many cases read and none
-// changes, and then its own given steps.
 type Setup struct {
 	Dir  string
 	Post func(operation string, request any) error
@@ -43,7 +41,7 @@ func (s *Setup) Prepare(c map[string]any) error {
 }
 
 func (s *Setup) load(name string) error {
-	b, err := os.ReadFile(filepath.Join(s.Dir, name+".json"))
+	b, err := os.ReadFile(filepath.Join(s.Dir, filepath.Base(name)+".json"))
 	if err != nil {
 		return err
 	}

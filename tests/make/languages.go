@@ -5,7 +5,6 @@ import (
 	"strings"
 )
 
-// speech is a document whose words are written with the term they have, and queries that name the terms they ask for.
 type speech struct {
 	language string
 	text     []piece
@@ -38,8 +37,6 @@ func spokenText(words ...string) []piece {
 	return out
 }
 
-// languages puts one document per language into one index. The terms are names of the reference: it says which words
-// are to be taken as one, for the reason given in why, and the Gear has to find them so.
 func languages(s *suite) {
 	speeches := []speech{
 		{"de", spokenText("Häuser=haus", "gehören=x1", "Frau=x2", "Müller=muller"), []ask{one("haus", "haus"), one("MÜLLER", "muller"), one("Mueller", "muller"), one("Muller", "muller")}, "Snowball stem; ue for ü (DIN 5007-2)"},
@@ -83,7 +80,6 @@ func languages(s *suite) {
 	unspaced(s)
 }
 
-// unspaced are the scripts whose words have no spaces between them.
 func unspaced(s *suite) {
 	simple := map[rune]rune{'國': '国', '銀': '银', '華': '华', '東': '东', '產': '产', '業': '业'}
 	docs := []*document{

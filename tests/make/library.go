@@ -9,7 +9,8 @@ import (
 
 // Words and their stems from the sample vocabulary of https://snowballstem.org/algorithms/english/stemmer.html.
 var stems = [][2]string{
-	{"consign", "consign"}, {"consigned", "consign"}, {"consigning", "consign"}, {"consignment", "consign"}, {"consist", "consist"}, {"consisted", "consist"},
+	{"consign", "consign"},
+	{"consigned", "consign"}, {"consigning", "consign"}, {"consignment", "consign"}, {"consist", "consist"}, {"consisted", "consist"},
 	{"consistency", "consist"}, {"consistent", "consist"}, {"consistently", "consist"}, {"consisting", "consist"}, {"consists", "consist"},
 	{"consolation", "consol"}, {"consolations", "consol"}, {"consolatory", "consolatori"}, {"console", "consol"}, {"consoled", "consol"},
 	{"conspicuous", "conspicu"}, {"conspicuously", "conspicu"}, {"conspiracy", "conspiraci"}, {"conspirator", "conspir"}, {"conspired", "conspir"}, {"conspiring", "conspir"},
@@ -58,7 +59,6 @@ func number(s string) float64 {
 	return f
 }
 
-// The dates of the library are all written alike, so their order is that of their digits.
 func moment(s string) float64 {
 	return number(strings.NewReplacer("-", "", "T", "", ":", "", "Z", "").Replace(s))
 }

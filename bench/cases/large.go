@@ -3,14 +3,13 @@ package cases
 import (
 	"cmp"
 	"fmt"
+	"maps"
 	"math"
 	"math/rand/v2"
 	"slices"
 	"strings"
 )
 
-// The large indexes of the measurements. Their expected answers are found by going through every document, like those of
-// tests/make.
 const (
 	Words   = "bench-words"
 	Vectors = "bench-vectors"
@@ -21,7 +20,6 @@ const (
 	VectorModel     = "bench@1"
 )
 
-// Document is a document of a large index.
 type Document struct {
 	Key    string
 	Words  []string
@@ -31,7 +29,7 @@ type Document struct {
 
 func WordDocuments() []Document {
 	r := rand.New(rand.NewPCG(1, 1))
-	// Words are as frequent as in a language (Zipf's law, exponent 1).
+	// Words are about as frequent as in a language (https://en.wikipedia.org/wiki/Zipf%27s_law).
 	z := rand.NewZipf(r, 1.1, 8, 60_000)
 	out := make([]Document, wordDocuments)
 	for i := range out {
@@ -44,7 +42,6 @@ func WordDocuments() []Document {
 	return out
 }
 
-// groups is what the filters of the measurements let through: each with its share of the documents.
 func groups(r *rand.Rand) []string {
 	var out []string
 	for _, n := range []int{2, 10, 100} {
@@ -93,14 +90,11 @@ func wordCases() []map[string]any {
 					}
 				}
 			}
+			names := slices.SortedFunc(maps.Keys(groups), func(a, b string) int { return cmp.Or(cmp.Compare(groups[b], groups[a]), cmp.Compare(a, b)) })
 			values := []any{}
-			for g, n := range groups {
-				values = append(values, map[string]any{"value": g, "count": n})
+			for _, g := range names {
+				values = append(values, map[string]any{"value": g, "count": groups[g]})
 			}
-			slices.SortFunc(values, func(a, b any) int {
-				x, y := a.(map[string]any), b.(map[string]any)
-				return cmp.Or(cmp.Compare(y["count"].(int), x["count"].(int)), cmp.Compare(x["value"].(string), y["value"].(string)))
-			})
 			out = append(out, map[string]any{
 				"note": words, "request": map[string]any{"index": Words, "query": map[string]any{"text": words}, "filter": f, "facets": []any{map[string]any{"field": "group"}}},
 				"total": total, "facets": []any{map[string]any{"field": "group", "values": values}},
@@ -110,7 +104,6 @@ func wordCases() []map[string]any {
 	return out
 }
 
-// VectorDocuments lie in clusters, as embeddings of texts do.
 func VectorDocuments() []Document {
 	r := rand.New(rand.NewPCG(2, 2))
 	out := make([]Document, vectorDocuments)

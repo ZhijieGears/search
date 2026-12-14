@@ -60,7 +60,6 @@ func New(dataDir string, c gearkit.Config) (*Gear, *gearkit.Units, error) {
 	return &Gear{pool, ops.NewStore(pool, words)}, units, nil
 }
 
-// Close gives the connections back; a Gear that serves until its process ends need not.
 func (g *Gear) Close() { g.pool.Close() }
 
 func Open(dataDir string, c gearkit.Config) (http.Handler, error) {
@@ -79,8 +78,7 @@ func Handler(g *Gear) (http.Handler, error) {
 	)
 }
 
-// valid runs the operation once the request keeps to the contract, which the generated server has checked for a
-// request over HTTP, but nobody for one made in the process.
+// The server of ogen v1.27.0 checks a request over HTTP against the contract, but nobody one made in the process.
 func valid[Q interface{ Validate() error }, R any](ctx context.Context, req Q, f func(context.Context, Q) (*R, error)) (*R, error) {
 	if err := req.Validate(); err != nil {
 		return nil, &ops.RequestError{Status: http.StatusBadRequest, Code: gearkit.CodeInvalidRequest, Detail: err.Error()}
@@ -161,7 +159,6 @@ func (g *Gear) NewError(ctx context.Context, err error) *gen.ProblemStatusCode {
 	}}
 }
 
-// words is ops.Lexical on the lexical Gear, called in the process.
 type words struct {
 	gear func() (*lexical.Gear, error)
 }

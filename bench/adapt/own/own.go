@@ -1,4 +1,3 @@
-// Package own calls the Gear's operations.
 package own
 
 import (
@@ -24,7 +23,8 @@ func PrepareText(c map[string]any) any {
 }
 
 func SearchText(in any) any {
-	return give(store.Open().Gear.SearchText(context.Background(), in.(*gen.SearchTextRequest)))
+	r, _ := in.(*gen.SearchTextRequest)
+	return give(store.Open().Gear.SearchText(context.Background(), r))
 }
 
 func PrepareVectors(c map[string]any) any {
@@ -35,5 +35,6 @@ func PrepareVectors(c map[string]any) any {
 }
 
 func SearchVectors(in any) any {
-	return give(store.Open().Gear.SearchVectors(context.Background(), in.(*gen.SearchVectorsRequest)))
+	r, _ := in.(*gen.SearchVectorsRequest)
+	return give(store.Open().Gear.SearchVectors(context.Background(), r))
 }

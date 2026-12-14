@@ -19,7 +19,7 @@ type row struct {
 	source      []byte
 	digest      []byte
 	texts       []gen.FieldText
-	lens        []int32
+	lens        []int
 	tags        []string
 	numbers     []*string
 	refs        []string
@@ -32,7 +32,7 @@ type row struct {
 
 type completion struct {
 	key, text string
-	weight    int32
+	weight    int
 }
 
 func checkDocuments(docs []gen.Document, gs []*generation) error {
@@ -57,8 +57,8 @@ func checkDocuments(docs []gen.Document, gs []*generation) error {
 	return nil
 }
 
-// checkDocument takes a field that one of the generations has: while an index is rebuilt with other fields, its
-// documents carry those of both.
+// A field that one of the generations has is enough: while an index is rebuilt with other fields, its documents carry
+// those of both (contract/openapi.yaml, startRebuild).
 func checkDocument(d *gen.Document, gs []*generation) error {
 	stored := []string{string(d.Key), string(d.Language.Value)}
 	stored = append(stored, texts(d.References)...)
@@ -110,7 +110,6 @@ func checkDocument(d *gen.Document, gs []*generation) error {
 	return nil
 }
 
-// rows analyses documents for one generation. The order is that of the keys, in which every writer takes its locks.
 func (g *generation) rows(ctx context.Context, l Lexical, docs []gen.Document) ([]*row, error) {
 	a := g.analyzer(l)
 	out := make([]*row, len(docs))
@@ -138,7 +137,7 @@ func (g *generation) row(ctx context.Context, a *analyzer, d *gen.Document) (*ro
 	fields := len(g.settings.TextFields)
 	r := &row{
 		key: string(d.Key), source: source, digest: digest[:], texts: d.Texts,
-		lens: make([]int32, fields), terms: make([]string, fields), refs: texts(d.References), tags: []string{}, words: []string{},
+		lens: make([]int, fields), terms: make([]string, fields), refs: texts(d.References), tags: []string{}, words: []string{},
 		numbers: make([]*string, len(g.settings.FilterFields)),
 	}
 	if r.refs == nil {
@@ -170,12 +169,12 @@ func (g *generation) row(ctx context.Context, a *analyzer, d *gen.Document) (*ro
 		if err != nil {
 			return nil, err
 		}
-		occurrences := map[string]int32{}
+		occurrences := map[string]int{}
 		for _, term := range terms {
 			occurrences[term]++
 		}
 		r.words = lexemes(r.words, i, occurrences)
-		r.lens[i], r.terms[i] = int32(len(terms)), inOrder(terms)
+		r.lens[i], r.terms[i] = len(terms), inOrder(terms)
 	}
 	size := 0
 	for _, w := range r.words {
@@ -190,7 +189,7 @@ func (g *generation) row(ctx context.Context, a *analyzer, d *gen.Document) (*ro
 	return r, nil
 }
 
-// inOrder is what phrases are looked up in: every term between two spaces.
+// The form of terms in body_<generation> (migrations/00001_indexes.sql), in which phrases are looked up.
 func inOrder(terms []string) string {
 	if len(terms) == 0 {
 		return ""

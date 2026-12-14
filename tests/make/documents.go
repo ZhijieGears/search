@@ -2,7 +2,11 @@ package main
 
 import "fmt"
 
-// documents are the operations that change an index: each case makes its own and says what the next answer is.
+func requestOf(step object) object {
+	r, _ := step["request"].(object)
+	return r
+}
+
 func documents(s *suite) {
 	settings := func(extra object) object {
 		out := object{
@@ -62,11 +66,11 @@ func documents(s *suite) {
 	s.expect("dropIndex", "no index", "", nil, object{"index": "never"}, object{"dropped": false})
 	s.expect("dropIndex", "an index being rebuilt", "", []object{create("gone-both"), three("gone-both"), step("startRebuild", object{"index": "gone-both"})}, object{"index": "gone-both"}, object{"dropped": true})
 
-	s.expect("putDocuments", "new ones", "", []object{create("put")}, three("put")["request"].(object), object{"created": 3, "replaced": 0, "unchanged": 0})
-	s.expect("putDocuments", "one new, one the same, one replaced", "", []object{create("put-again"), three("put-again")}, put("put-again",
-		withVector(doc("k1", "one fox", "file-1"), "a", 1, 2), doc("k2", "two wolves"), doc("k4", "four"))["request"].(object), object{"created": 1, "replaced": 1, "unchanged": 1})
-	s.expect("putDocuments", "another vector replaces, none at all does not", "", []object{create("put-vector"), three("put-vector")}, put("put-vector",
-		withVector(doc("k1", "one fox", "file-1"), "a", 1, 3), doc("k3", "three owls", "person-9"))["request"].(object), object{"created": 0, "replaced": 1, "unchanged": 1})
+	s.expect("putDocuments", "new ones", "", []object{create("put")}, requestOf(three("put")), object{"created": 3, "replaced": 0, "unchanged": 0})
+	s.expect("putDocuments", "one new, one the same, one replaced", "", []object{create("put-again"), three("put-again")}, requestOf(put("put-again",
+		withVector(doc("k1", "one fox", "file-1"), "a", 1, 2), doc("k2", "two wolves"), doc("k4", "four"))), object{"created": 1, "replaced": 1, "unchanged": 1})
+	s.expect("putDocuments", "another vector replaces, none at all does not", "", []object{create("put-vector"), three("put-vector")}, requestOf(put("put-vector",
+		withVector(doc("k1", "one fox", "file-1"), "a", 1, 3), doc("k3", "three owls", "person-9"))), object{"created": 0, "replaced": 1, "unchanged": 1})
 	s.expect("searchText", "a replaced document is found by what it says now only", "", []object{create("put-text"), three("put-text"), put("put-text", doc("k1", "one wolf"))},
 		fox("put-text"), foxAlone("k2", 2, 6, 1, 3))
 	s.expect("searchVectors", "a document with other words loses its vector, one with the same keeps it", "", []object{create("put-lost"), three("put-lost"), put("put-lost", doc("k1", "one wolf"), doc("k3", "three owls"))},
@@ -93,7 +97,7 @@ func documents(s *suite) {
 		i["rebuild"] = object{"settings": settings(extra), "documents": documents, "documents_with_vector": vectors, "remaining": remaining}
 		return i
 	}
-	s.expect("startRebuild", "with another model", "", []object{create("re"), three("re")}, start("re", other)["request"].(object), rebuilt(index("re", 3, 2, nil), 0, 0, 3, other))
+	s.expect("startRebuild", "with another model", "", []object{create("re"), three("re")}, requestOf(start("re", other)), rebuilt(index("re", 3, 2, nil), 0, 0, 3, other))
 	s.expect("startRebuild", "with the same settings", "", []object{create("re-same"), three("re-same")}, object{"index": "re-same"}, rebuilt(index("re-same", 3, 2, nil), 0, 0, 3, nil))
 	s.expect("advanceRebuild", "some documents", "", []object{create("adv"), three("adv"), start("adv", other)}, object{"index": "adv", "documents": 2}, object{"copied": 2, "remaining": 1})
 	s.expect("advanceRebuild", "what was put meanwhile is in both already", "", []object{create("adv-put"), three("adv-put"), start("adv-put", nil), put("adv-put", doc("k2", "two again"), doc("k4", "four"))}, object{"index": "adv-put"},
@@ -114,8 +118,6 @@ func documents(s *suite) {
 	s.expect("cancelRebuild", "the index stays as it was", "", []object{create("cancel"), three("cancel"), start("cancel", other), advance("cancel")}, object{"index": "cancel"}, index("cancel", 3, 2, nil))
 }
 
-// foxAlone is the answer when fox is in one document alone: it has so many words, all have so many together, and the
-// word is in so many of the documents.
 func foxAlone(key string, words, total, with, documents int) object {
 	var docs []*document
 	filler := func(k string, n, foxes int) *document {

@@ -11,8 +11,8 @@ import (
 	"github.com/ZhijieGears/search/gen"
 )
 
-// Up to this many documents let through, comparing with each of them takes less time than walking the graph past
-// those that are not.
+// Up to this many documents let through, each is compared; beyond, the graph is walked past those that are not (the
+// iterative scans of pgvector 1.0.0).
 const exactUpTo = 10_000
 
 const (
@@ -27,7 +27,6 @@ type vectorHit struct {
 	distance float64
 }
 
-// nearest gives the nearest documents, and whether it compared with all of them.
 func (s *Store) nearest(ctx context.Context, tx pgx.Tx, g *generation, v gen.Vector, f *gen.Filter, limit int, exact bool) ([]vectorHit, bool, error) {
 	if err := checkVector("the query", v.Model, v.Values, []*generation{g}); err != nil {
 		return nil, false, err
@@ -61,6 +60,7 @@ func operator(d gen.VectorSettingsDistance) string {
 		return "<#>"
 	case gen.VectorSettingsDistanceL2:
 		return "<->"
+	case gen.VectorSettingsDistanceCosine:
 	}
 	return "<=>"
 }
@@ -84,7 +84,7 @@ func collectHits(ctx context.Context, tx pgx.Tx, sql string, args []any) ([]vect
 	})
 }
 
-// compare computes the distance of every document let through; + 0 keeps the planner from the graph.
+// + 0 keeps the planner of PostgreSQL 18.7 from the graph.
 func (g *generation) compare(ctx context.Context, tx pgx.Tx, v gen.Vector, f *gen.Filter, limit int) ([]vectorHit, error) {
 	q, where, distance, err := g.nearestQuery(v, f)
 	if err != nil {

@@ -9,7 +9,6 @@ import (
 	"github.com/ZhijieGears/search/internal/casejson"
 )
 
-// decoded brings an answer or an expectation to the same plain form.
 func decoded(v any) map[string]any {
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -34,8 +33,8 @@ func keys(hits any) []string {
 	return out
 }
 
-// checkText compares which documents were found and how often each value of a facet occurs. How well they are ranked
-// is no matter of right or wrong: judged queries say that (README.md).
+// How well the documents are ranked is no matter of right or wrong: judged queries say that
+// (bench/results/2026-12-14-relevance/relevance.txt).
 func checkText(got any, k map[string]any) bool {
 	g, w := decoded(got), decoded(k)
 	if g == nil || !casejson.Same(g["total"], w["total"]) || !casejson.Same(g["facets"], w["facets"]) {
@@ -45,14 +44,14 @@ func checkText(got any, k map[string]any) bool {
 	if !ok {
 		return true
 	}
-	total, _ := w["total"].(json.Number).Int64()
+	n, _ := w["total"].(json.Number)
+	total, _ := n.Int64()
 	if a, b := keys(g["hits"]), keys(want); int(total) == len(b) {
 		return reflect.DeepEqual(a, b)
 	}
 	return len(keys(g["hits"])) == len(keys(want))
 }
 
-// checkNearest wants as many documents as there are, at their true distance, and at least 9 of 10 of the nearest.
 func checkNearest(got any, k map[string]any) bool {
 	g, w := decoded(got), decoded(k)
 	if g == nil {

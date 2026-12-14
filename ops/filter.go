@@ -17,7 +17,6 @@ const (
 	overlapValues = 64
 )
 
-// query collects the arguments of one SQL statement; a value of the request is only ever an argument.
 type query struct{ args []any }
 
 func (q *query) arg(v any) string {
@@ -37,7 +36,6 @@ type filterSQL struct {
 	values   int
 }
 
-// where writes the filter as a condition on the table doc_<generation> with the alias d.
 func (q *query) where(f *gen.Filter, s *gen.Settings) (string, error) {
 	return (&filterSQL{q: q, settings: s}).write(f, 1)
 }
@@ -173,11 +171,11 @@ func (c *filterSQL) number(f *gen.Filter, i int, field *gen.FilterField) (string
 		}
 		parts = append(parts, column+" "+end.op+" "+c.q.arg(n)+"::text::numeric")
 	}
-	// A document without the number compares as unknown, which NOT would leave unknown.
+	// A document without the number compares as unknown, which NOT would leave unknown (PostgreSQL 18, section 9.1).
 	return "coalesce(" + strings.Join(parts, " AND ") + ", false)", nil
 }
 
-// storable refuses what PostgreSQL's text does not hold.
+// PostgreSQL 18 stores no U+0000 in text (section 8.3).
 func storable(s string) error {
 	if strings.IndexByte(s, 0) >= 0 || !utf8.ValidString(s) {
 		return invalid("a string holds U+0000 or is not valid UTF-8")

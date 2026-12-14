@@ -82,8 +82,7 @@ func hasGraph(v gen.VectorSettings) bool {
 	return v.Dimensions <= maxGraphFull
 }
 
-// numeric writes the value of a number or time field as PostgreSQL stores it: the number, or the microseconds since
-// 1970.
+// Number and time fields are stored as numbers (migrations/00001_indexes.sql), times as the microseconds since 1970.
 func numeric(t gen.FilterFieldType, value string) (string, bool) {
 	if t == gen.FilterFieldTypeTime {
 		at, err := time.Parse(time.RFC3339Nano, value)

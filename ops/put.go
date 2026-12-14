@@ -13,10 +13,8 @@ import (
 	"github.com/ZhijieGears/search/gen"
 )
 
-// errChanged says that the generations changed between reading their settings and locking the index.
 var errChanged = errors.New("the generations changed")
 
-// prepared runs a write whose rows are analysed before its transaction, so that no lock is held meanwhile.
 func (s *Store) prepared(ctx context.Context, index gen.Name, prepare func(gs []*generation) error, f func(tx pgx.Tx, gs []*generation) error) error {
 	for {
 		var gs []*generation
@@ -80,7 +78,6 @@ type stored struct {
 	hasVector bool
 }
 
-// put brings the rows, sorted by key, into the tables of the generation.
 func (g *generation) put(ctx context.Context, tx pgx.Tx, rows []*row) (*gen.PutResult, error) {
 	old, err := g.locked(ctx, tx, rows)
 	if err != nil {
@@ -102,7 +99,6 @@ func (g *generation) put(ctx context.Context, tx pgx.Tx, rows []*row) (*gen.PutR
 		if len(made) == len(missing) {
 			break
 		}
-		// Another writer made some of them in the meantime and has committed.
 		left = slices.DeleteFunc(missing, func(r *row) bool { _, ok := made[r.key]; return ok })
 		more, err := g.locked(ctx, tx, left)
 		if err != nil {
@@ -200,7 +196,6 @@ func (g *generation) insert(ctx context.Context, tx pgx.Tx, rows []*row) (map[st
 	return out, tx.SendBatch(ctx, b).Close()
 }
 
-// replace removes what hangs on the old documents and writes the new ones in their place.
 func (g *generation) replace(ctx context.Context, tx pgx.Tx, rows []*row, ids map[string]int64, old map[string]stored) error {
 	if len(rows) == 0 {
 		return nil
@@ -234,7 +229,6 @@ func (g *generation) replace(ctx context.Context, tx pgx.Tx, rows []*row, ids ma
 	return g.dropVectors(ctx, tx, lost)
 }
 
-// clear removes the words, the body and the completions of documents and gives the sources they had.
 func (g *generation) clear(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64][]byte, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf("DELETE FROM body_%d WHERE doc = ANY($1) RETURNING doc, source", g.id), ids)
 	if err != nil {
@@ -290,7 +284,6 @@ func (g *generation) fill(ctx context.Context, tx pgx.Tx, rows []*row, ids map[s
 	return nil
 }
 
-// setVectors gives the documents whose vector is another one now.
 func (g *generation) setVectors(ctx context.Context, tx pgx.Tx, vectors map[int64][]float32) ([]int64, error) {
 	if len(vectors) == 0 {
 		return nil, nil
@@ -309,7 +302,6 @@ func (g *generation) setVectors(ctx context.Context, tx pgx.Tx, vectors map[int6
 	return moved, tx.SendBatch(ctx, b).Close()
 }
 
-// moveVectors sets the vectors of documents that stay as they are otherwise, and says how many are others now.
 func (g *generation) moveVectors(ctx context.Context, tx pgx.Tx, vectors map[int64][]float32) (int, error) {
 	moved, err := g.setVectors(ctx, tx, vectors)
 	if err != nil || len(moved) == 0 {

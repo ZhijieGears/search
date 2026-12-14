@@ -11,39 +11,30 @@ import (
 
 const maxWords = 64
 
-// word is one word of a query. A document has it when it has one of its terms, or a term in one of its ranges; if no
-// visible document has, one of the others counts.
 type word struct {
-	terms    []string
-	prefixes []string
-	others   []string
-	// instead are those of the others that visible documents have, once settle has found that none has the word.
-	instead  []string
-	required bool
-	// single is a character that stands alone in the query; a document has it wherever a pair begins with it.
-	single bool
-	// phraseOnly words are in a phrase and nowhere else in the query; alone they are no match.
+	terms      []string
+	prefixes   []string
+	others     []string
+	instead    []string
+	required   bool
+	single     bool
 	phraseOnly bool
 }
 
-// phrase is a run of words in each way the languages of the query write it. With open the last one is a character that
-// may be the first of a pair.
 type phrase struct {
 	ways [][]string
 	open bool
 }
 
 type parsed struct {
-	words []word
-	// characters are those of the text that are compared by pairs, each in every way to write it.
+	words      []word
 	characters [][]string
 	phrases    []phrase
 	exclude    []phrase
 }
 
 type variants struct {
-	tokens []token
-	// byLanguage has the terms of the tokens as a document in that language has them.
+	tokens     []token
 	byLanguage [][]string
 }
 
@@ -59,8 +50,6 @@ func (a *analyzer) variants(ctx context.Context, ts []token, languages []string)
 	return v, nil
 }
 
-// withoutEnds leaves out the characters that end a run of pairs, being in the pair before; from is the first token it
-// looks at.
 func withoutEnds(ts []token, from int) []token {
 	out := slices.Clone(ts[:from])
 	for i := from; i < len(ts); i++ {
@@ -182,7 +171,6 @@ func (a *analyzer) phrases(ctx context.Context, list, languages []string) ([]phr
 		if len(ts) == 0 {
 			return nil, invalid("the phrase %q has no word", s)
 		}
-		// Inside the phrase the character that ends a run stands between its neighbours, as in the documents.
 		v, err := a.variants(ctx, withoutEnds(ts, len(ts)-1), languages)
 		if err != nil {
 			return nil, err
@@ -198,8 +186,8 @@ func (a *analyzer) phrases(ctx context.Context, list, languages []string) ([]phr
 	return out, nil
 }
 
-// umlauts gives the two ways to write a German umlaut without one, Mueller and Muller for Müller; the words of the
-// documents have lost theirs to the second.
+// The two ways to write a German umlaut without one (https://en.wikipedia.org/wiki/Umlaut_(diacritic)): the words of the documents have lost theirs to the
+// second.
 func (a *analyzer) umlauts(t token) []string {
 	lower := a.fold.String(t.text)
 	var out []string
@@ -214,8 +202,7 @@ func (a *analyzer) umlauts(t token) []string {
 	return out
 }
 
-// beginnings gives the terms that a word whose end is still to be typed may have: the stem of running is run, which
-// does not begin with runni.
+// The English stemmer of Snowball 2.0 makes run of running, which does not begin with runni.
 func beginnings(s string) []string {
 	var out []string
 	r := []rune(s)

@@ -10,13 +10,13 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// Pairs of characters alone rank like the words of a dictionary (jieba, MeCab). The single characters, weighed by how
-// rare they are among the documents the pairs found, bring them above that (README.md). They are counted in the texts of the
-// first documents only: looking them up in the index would read a good part of all documents for each.
+// Pairs of characters alone rank like the words of a dictionary; the single characters, weighed by how rare they are
+// among the documents the pairs found, bring them above that (bench/results/2026-12-14-relevance/analysis.txt). They are
+// counted in the texts of the first documents only: looking them up in the index would read a good part of all documents
+// for each.
 const reranked = 1000
 
-// rerank adds the scores of the characters to hits, the first ones by their words, and sorts them again. The score of
-// none of them falls, so they stay before those that are not among them.
+// No score falls here, so these hits stay before those that are not among them (contract/openapi.yaml, searchText).
 func (q *textQuery) rerank(ctx context.Context, tx pgx.Tx, hits []textHit, mean float64) error {
 	if len(q.parsed.characters) == 0 || len(hits) == 0 {
 		return nil
@@ -67,5 +67,4 @@ func (q *textQuery) rerank(ctx context.Context, tx pgx.Tx, hits []textHit, mean 
 	return nil
 }
 
-// beginning counts the terms that begin with the character: every place of it in the text is the beginning of one.
 func beginning(terms, character string) int { return strings.Count(terms, " "+character) }

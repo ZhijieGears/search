@@ -1,7 +1,202 @@
 # The record of launchpad gears/README.md section 2.3, in the fields of devkit's README (candidates.yaml).
 lang: go
 functions:
-  "多语言全文检索：按语言分词、高亮、分面": []
-  "向量近邻检索": []
-  "全文加向量的混合检索": []
-  "自动补全与联想": []
+  "多语言全文检索：按语言分词、高亮、分面":
+    - part: 分词与归一
+      status: 进行中
+      note: >-
+        把文本切成词、归一成索引与查询共用的词形，并记下它在原文里的码位位置。以空格分词的文字：UAX #29 的词、NFKC、大小写折叠、Snowball 词干（19 种语言）、去重音（越、波、法、希腊、俄、阿拉伯、希伯来等），拆开 file_name 与 example.com，去掉法、意、加泰罗尼亚语的省音；一个词按文档的语言处理，文字对不上时按索引里第一种用这种文字的语言（中文文档里的英文词）。中、日、韩与东南亚不写空格的文字：相邻两个字成对，中文先转成简体。
+        怎样定的（MIRACL 与 CMRC 2018 的评测集，数字见 README 的“相关性”）：成对的字不输给词典分词（jieba、MeCab），不漏词典外的词，也不用 30 MB 以上的词典；在找到的前 1000 篇里再算单字的分，超过两者。去重音在英、德、芬兰文里不降低相关性，所以各语言都去；й 是另一个字母，保留。
+        用例（tests/cases/searchText.json 里 languages、unspaced 两组）的期望值由 tests/make 的参照写法算出，词形的依据逐条写在用例里（Snowball 的样例词表、Unicode 的 CaseFolding 与 NFKC）。不计时：适配已定，比的是相关性
+      refs:
+        - {title: "UAX #29 Unicode Text Segmentation", url: https://www.unicode.org/reports/tr29/}
+        - {title: "UAX #15 Unicode Normalization Forms", url: https://www.unicode.org/reports/tr15/}
+        - {title: "Snowball 的词干算法", url: https://snowballstem.org/algorithms/}
+        - {title: "MIRACL（Zhang 等 2023，评测集 mteb/MIRACLRetrievalHardNegatives，CC BY-SA 4.0）", url: https://huggingface.co/datasets/mteb/MIRACLRetrievalHardNegatives}
+        - {title: "CMRC 2018（CC BY-SA 4.0）", url: https://github.com/ymcui/cmrc2018}
+        - {title: "JSQuAD（JGLUE，CC BY-SA 4.0）", url: https://github.com/yahoojapan/JGLUE}
+        - {title: "kb知识库 03.10.01 全文索引、13.10 自然语言处理 D2"}
+      search:
+        standard: [ICU, "Snowball 3"]
+        complete: ["Apache Lucene"]
+        used: [jieba, "PostgreSQL 全文检索", "Apache Lucene"]
+        best: {go: [uax29, snowballstem], rust: [charabia, lindera], c_cpp: [ICU, MeCab], python: [spaCy, jieba], java: ["Apache Lucene"], javascript: [natural]}
+        new: [charabia, snowballx, lindera]
+        sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
+      rewrite: {condition: flawed, why: "没有一个库按文字选语言、给出原文的码位位置、又不靠词典找到中日韩泰文的任何片段；切词、词干、繁转简都用现成的部件，自己写的是把它们接起来的规则"}
+      candidates:
+        - {own: true, lang: go, uses: [github.com/clipperhouse/uax29/v2 v2.7.0, github.com/blevesearch/snowballstem v0.9.0, golang.org/x/text v0.45.0, 经 needs 调 lexical 的繁转简], note: 适配已定，不测：比的是相关性}
+        - {name: "ICU", project: https://github.com/unicode-org/icu, version: "79.1", lang: c_cpp, license: "Unicode-3.0", fit: {extras: "按词典切中、日、泰、老挝、高棉、缅甸文，按语言的排序", released: "2026-10-22", commits: 509, license_use: project, deploy: "C/C++ 库，要 cgo 与约 30 MB 的数据", vulns: "none"}, why: "中日泰文按词典切；我们的评测里成对的字不输词典，不为它打开 cgo"}
+        - {name: "Snowball 3", project: https://github.com/snowballstem/snowball, version: "3.2.1", lang: c_cpp, license: "BSD-3-Clause", fit: {extras: "多十几种语言的词干", released: "2026-12-02", commits: 535, license_use: project, deploy: "C 的编译器生成各语言的代码；Go 的代码要自己生成后放进仓库", vulns: "none"}, why: "比 snowballstem v0.9.0 多十几种语言（希腊、波兰、捷克、乌克兰、印地、波斯、印尼等），德语与法语的算法也更新；生成代码放进仓库的那一步被权限检查拒绝，留给维护者定，先用已发布的 Go 模块"}
+        - {name: "snowballstem", project: https://github.com/blevesearch/snowballstem, version: "v0.9.0", lang: go, license: "BSD-3-Clause", fit: {extras: "none", released: "2020-04-04", commits: 0, license_use: project, deploy: "Go 模块，进程内，初始化不分配", vulns: "none"}, why: "选用它的 19 种语言的词干，只是一个部件：不切词、不归一；停在 Snowball 2.0"}
+        - {name: "uax29", project: https://github.com/clipperhouse/uax29, version: "v2.7.0", lang: go, license: "MIT", fit: {extras: "none", released: "2026-02-16", commits: 21, license_use: project, deploy: "Go 模块，进程内", vulns: "none"}, why: "选用它切词与字素簇，只是一个部件：不做词形，也不切中、日、泰文"}
+        - {name: "Apache Lucene", project: https://github.com/apache/lucene, version: "10.6.1", lang: java, license: "Apache-2.0", roles: [blueprint], fit: {extras: "三十多种语言的分析器、同义词图、形态分析（Kuromoji、Nori）", released: "2026-12-08", commits: 1090, license_use: blueprint, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "三十多种语言的分析器，是省音、去重音与成对切字的蓝本；为切词单独起 JVM，部署成本明显不相称"}
+        - {name: "jieba", project: https://github.com/fxsjy/jieba, version: "0.42.1", lang: python, license: "MIT", fit: {extras: "none", released: "2020-01-20", commits: 0, license_use: project, deploy: "lexical 的 segmentWords 与它逐词一致，经 needs 在进程内调", vulns: "none"}, why: "只切中文；单独用 nDCG@10 0.859，与成对的字 0.858 相同，召回略低（CMRC 2018 混入 MIRACL 中文的 84,560 段）；要 16.8 MB 的词典、约 15 MB 常驻内存，词典外的词找不到"}
+        - {name: "MeCab", project: https://github.com/taku910/mecab, version: "0.996", lang: c_cpp, license: "GPL-2.0 OR LGPL-2.1 OR BSD-3-Clause", fit: {extras: "none", released: "2013-02-18", commits: 0, license_use: project, deploy: "lexical 的 segmentWords 与它逐词一致，经 needs 在进程内调", vulns: "none"}, why: "只切日文；nDCG@10 与成对的字同为 0.905（JSQuAD 混入 MIRACL 日文）；要 57.8 MB 的词典"}
+        - {name: "PostgreSQL 全文检索", project: https://www.postgresql.org/docs/18/textsearch.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", fit: {extras: "同义词与词典的模板", released: "2026-11-12", commits: 3446, license_use: project, deploy: "数据库自带", vulns: "none"}, why: "解析器不认中、日、泰文的词，整段当一个词；词干随数据库的大版本变，升级后索引与查询对不上；没有码位位置；不按文字选语言"}
+        - {name: "charabia", project: https://github.com/meilisearch/charabia, version: "0.10.0", lang: rust, license: "MIT", fit: {extras: "按词典切中、日、韩、泰、高棉文，中文转拼音", released: "2026-08-13", commits: 5, license_use: project, deploy: "Rust crate，经 WASM 或服务，中日韩泰的词典合计几十 MB", vulns: "none"}, why: "没有词干；中日文按词典切，词典外的词找不到；经 WASM 带进来比自己写的部分大得多"}
+        - {name: "lindera", project: https://github.com/lindera/lindera, version: "7.4.2", lang: rust, license: "MIT", fit: {extras: "读音与原形", released: "2026-12-11", commits: 681, license_use: project, deploy: "Rust crate，经 WASM 或服务，词典几十 MB", vulns: "none"}, why: "只有中、日、韩文的形态分析，同 MeCab 的理由"}
+        - {name: "snowballx", project: https://github.com/axiomhq/snowballx, version: "v0.4.0", lang: go, license: "BSD-3-Clause", fit: {extras: "希腊文词干、停用词表、三元组", released: "2026-09-28", commits: 4, license_use: project, deploy: "Go 模块，进程内", vulns: "none"}, why: "在 snowballstem 上加希腊文词干与切词：语言要调用方逐段给出，汉字逐字切，不给码位位置；发布不到三个月、提交 4 次"}
+        - {name: "spaCy", project: https://github.com/explosion/spaCy, version: "3.8.21", lang: python, license: "MIT", fit: {extras: "词性、依存、实体", released: "2026-12-09", commits: 72, license_use: project, deploy: "Python 的服务，每种语言一个模型", vulns: "none"}, why: "为切词跑一套 Python 与模型，慢一个量级以上；结果随模型版本变，索引就要重建"}
+        - {name: "natural", project: https://github.com/NaturalNode/natural, version: "8.2.6", lang: javascript, license: "MIT", fit: {extras: "情感、分类", released: "2026-10-26", commits: 31, license_use: project, deploy: "Node.js 的服务", vulns: "none"}, why: "十来种语言的词干，没有中日泰文，不做 Unicode 归一，要单独起 Node.js"}
+        - {name: "zhparser", project: https://github.com/amutu/zhparser, version: "2.3", lang: c_cpp, license: "PostgreSQL", fit: {extras: "none", released: "2025-01-24", commits: 8, license_use: project, deploy: "数据库的扩展，要编译安装，另带 SCWS 与词典；只能假定有 pgvector", vulns: "none"}, why: "只切中文，词典外的词找不到；客户的数据库上要多装一个扩展"}
+        - {name: "pg_jieba", project: https://github.com/jaiminpan/pg_jieba, version: "2.0.1", lang: c_cpp, license: "BSD-3-Clause", fit: {extras: "none", released: "2018-03-29", commits: 0, license_use: project, deploy: "数据库的扩展，要写进 shared_preload_libraries", vulns: "none"}, why: "2022 年以后没有提交，PostgreSQL 16 以上没有验证过；只切中文"}
+    - part: 全文检索、相关性与分面
+      status: 进行中
+      note: >-
+        searchText 的查找、计数与排序：任一词或全部词、短语、排除、词首、错字、按字段加权、过滤、总数、分面、分页。词放在一个 tsvector 列的 GIN 索引里（每个词一项，词频到 2、3…128 各多一项），所以 BM25F 的分只读索引就能算；过滤出的文档先成一张表，词频、文档数、平均长度都只从它算：结果与“索引里只有看得见的文档”完全一样（behavior_test.go 用 30 个随机过滤、每个 5 组请求逐字节比对过），隐藏的文档不改变任何总数、分面、分数。
+        用例由 tests/make 的参照写法逐篇算出（BM25F、过滤、短语、分面）；计时的 70 个是其中不带错字、高亮与原文的 40 个，加上 bench/cases/large.go 在两万篇、Zipf 分布的词上生成的 30 个（总数与分面逐篇数出）。比对只看找到哪些、各有多少；排得好不好由评测集说（README 的“相关性”）。
+        量的时候只读不写，dbtest 的服务端关了落盘也不影响；第一次跑会建好两万篇的库并留着，约半分钟，在计时之外
+      refs:
+        - {title: "Robertson 与 Zaragoza 2009，The Probabilistic Relevance Framework: BM25 and Beyond", url: https://doi.org/10.1561/1500000019}
+        - {title: "PostgreSQL 18 文档第 12 章 Full Text Search", url: https://www.postgresql.org/docs/18/textsearch.html}
+        - {title: "PostgreSQL 18 文档 GIN Indexes", url: https://www.postgresql.org/docs/18/gin.html}
+        - {title: "Järvelin 与 Kekäläinen 2002（nDCG）", url: https://doi.org/10.1145/582415.582418}
+        - {title: "kb知识库 03.10 搜索与检索、13.02 检索增强生成（权限在检索的查询之内生效）"}
+      search:
+        standard: none
+        complete: [OpenSearch, Elasticsearch, Vespa]
+        used: [Elasticsearch, "PostgreSQL 全文检索", "Apache Lucene", Meilisearch]
+        best: {go: [bleve], rust: [tantivy, Meilisearch], c_cpp: [Typesense, "Manticore Search"], python: [bm25s], java: ["Apache Lucene"], javascript: [MiniSearch]}
+        new: [pg_textsearch, ParadeDB, VectorChord-bm25, bm25s]
+        sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
+      rewrite: {condition: flawed, why: "数据库自带的排序不看词有多稀少；现成的 BM25 要么是要重启数据库的扩展或不能用的许可，要么把索引放到数据库之外；没有一个只用看得见的文档算词的统计，过滤之后的分数都透露隐藏文档里的词频"}
+      candidates:
+        - {own: true, lang: go, uses: [PostgreSQL 16 到 18 的 tsvector 与 GIN, github.com/jackc/pgx/v5 v5.13.0], cases: 70/70}
+        - {name: "PostgreSQL 全文检索", project: https://www.postgresql.org/docs/18/textsearch.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-11-12", commits: 3446, license_use: project, deploy: "数据库自带", vulns: "none"}, cases: 70/70, why: "ts_rank 不看词有多稀少，也不看平均长度：同样的词、同样的文档，相关性明显低于 BM25（README 的“相关性”）；每个匹配的文档要读出 tsvector 才能算分"}
+        - {name: "pg_textsearch", project: https://github.com/timescale/pg_textsearch, version: "1.6.1", lang: c_cpp, license: "PostgreSQL", fit: {extras: "Block-Max WAND 只算前几名、并行建索引", released: "2026-12-05", commits: 324, license_use: project, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库；只支持 PostgreSQL 17 到 19", vulns: "none"}, out: deploy, why: "不支持 PostgreSQL 16；客户的数据库上只能假定有 pgvector，装它要改配置、重启。过滤在排序之后，词的统计取自全部文档：分数透露隐藏文档里的词频；没有总数与分面。许可宽松、Block-Max WAND 取前几名快，项目能自己装扩展、又不按权限过滤时值得再比"}
+        - {name: "ParadeDB", project: https://github.com/paradedb/paradedb, version: "0.27.2", lang: rust, license: "AGPL-3.0", fit: {extras: "tantivy 的全部查询、索引里的分面与聚合、高亮", released: "2026-12-10", commits: 1915, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "AGPL-3.0，不能随项目交付；词的统计同样取自全部文档"}
+        - {name: "VectorChord-bm25", project: https://github.com/supervc-stack/VectorChord-bm25, version: "0.3.0", lang: rust, license: "AGPL-3.0 OR Elastic-2.0", fit: {extras: "Block-WeakAnd 只算前几名", released: "2025-12-15", commits: 17, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "两种许可都不能用于随项目交付的产品；只有排序，没有布尔条件与分面"}
+        - {name: "PGroonga", project: https://github.com/pgroonga/pgroonga, version: "4.1.1", lang: c_cpp, license: "PostgreSQL", fit: {extras: "任意语言的 N 元组、正则、同义词", released: "2026-12-10", commits: 115, license_use: project, deploy: "数据库的扩展，另带 Groonga 库（LGPL-2.1）；崩溃后的恢复要另配", vulns: "none"}, out: deploy, why: "索引不在 PostgreSQL 的页里，物理备份与流复制要另外配置；客户的数据库上要多装扩展与库；分数是词频，不是 BM25"}
+        - {name: "RUM", project: https://github.com/postgrespro/rum, version: "1.3.15", lang: c_cpp, license: "PostgreSQL", fit: {extras: "按距离或时间从索引有序取出", released: "2025-10-23", commits: 35, license_use: project, deploy: "数据库的扩展，要编译安装", vulns: "none"}, out: deploy, why: "只让 ts_rank 一类的排序从索引里有序取出，公式仍不看词有多稀少；索引比 GIN 大、写得慢；要多装扩展"}
+        - {name: "pg_bigm", project: https://github.com/pgbigm/pg_bigm, version: "1.2-20261118", lang: c_cpp, license: "PostgreSQL", fit: {extras: "none", released: "2026-11-17", commits: 10, license_use: project, deploy: "数据库的扩展，要写进 shared_preload_libraries", vulns: "none"}, out: deploy, why: "只加速 LIKE，没有相关性；成对的字我们自己切，不用扩展就有同样的效果"}
+        - {name: "bleve", project: https://github.com/blevesearch/bleve, version: "v2.6.4", lang: go, license: "Apache-2.0", fit: {extras: "模糊、地理、正则查询，向量（经 cgo 的 faiss），融合", released: "2026-11-25", commits: 95, license_use: project, deploy: "Go 库，进程内；索引是本机的文件", vulns: "none"}, out: deploy, why: "索引在数据库之外：不和数据一起提交、备份与恢复，主程序多开一份就各有一份；过滤不影响词的统计"}
+        - {name: "tantivy", project: https://github.com/quickwit-oss/tantivy, version: "0.27.0", lang: rust, license: "MIT", fit: {extras: "聚合、正则、快照", released: "2026-10-17", commits: 513, license_use: project, deploy: "Rust crate，单独的服务，索引是本机的文件", vulns: "none"}, out: deploy, why: "同 bleve：索引在数据库之外，要自己做提交、备份与多实例"}
+        - {name: "Apache Lucene", project: https://github.com/apache/lucene, version: "10.6.1", lang: java, license: "Apache-2.0", roles: [blueprint], fit: {extras: "几乎全部的查询与排序", released: "2026-12-08", commits: 1090, license_use: blueprint, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, out: deploy, why: "同 bleve：索引在数据库之外，还要一个 JVM；BM25 的逆文档频率照它的写法"}
+        - {name: "OpenSearch", project: https://github.com/opensearch-project/OpenSearch, version: "3.10.1", lang: java, license: "Apache-2.0", fit: {extras: "同义词、聚合、建议器、向量与混合检索、多节点", released: "2026-11-24", commits: 1526, license_use: project, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, out: deploy, why: "每个客户多一个要运维的服务与一条同步链路，写入后约一秒才查得到；词的统计取自全部文档（它的文档级权限也如此）。一个索引几千万篇以上、要多节点时再比"}
+        - {name: "Elasticsearch", project: https://github.com/elastic/elasticsearch, version: "9.6.0", lang: java, license: "AGPL-3.0 OR SSPL-1.0 OR Elastic-2.0", fit: {extras: "同 OpenSearch", released: "2026-12-07", commits: 16112, license_use: none, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, out: license, why: "许可不能随项目交付；其余同 OpenSearch"}
+        - {name: "Vespa", project: https://github.com/vespa-engine/vespa, version: "8.804.15", lang: java, license: "Apache-2.0", fit: {extras: "张量排序、分阶段排序、在线学习", released: "2026-12-09", commits: 7621, license_use: project, deploy: "Java 与 C++ 的一组服务，官方建议 8 GB 以上内存", vulns: "none"}, out: deploy, why: "功能最全，也最重：为一个项目的文档起一组服务，部署成本明显不相称"}
+        - {name: "Meilisearch", project: https://github.com/meilisearch/meilisearch, version: "1.60.1", lang: rust, license: "MIT", fit: {extras: "错字容忍、拼音、分面搜索、向量", released: "2026-12-10", commits: 1959, license_use: project, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, out: deploy, why: "按规则逐级排序，没有 BM25；总数是估计值；写入异步，接口返回时还查不到"}
+        - {name: "Typesense", project: https://github.com/typesense/typesense, version: "30.2", lang: c_cpp, license: "GPL-3.0", fit: {extras: "错字容忍、分面、向量、同义词", released: "2026-04-19", commits: 249, license_use: none, deploy: "单独的服务，另存一份数据，要同步与自己的备份；全部数据在内存里", vulns: "none"}, out: license, why: "GPL-3.0，不能随项目交付；索引全在内存里"}
+        - {name: "Manticore Search", project: https://github.com/manticoresoftware/manticoresearch, version: "32.1.3", lang: c_cpp, license: "GPL-3.0", fit: {extras: "BM25F、MySQL 协议、列存", released: "2026-11-20", commits: 1162, license_use: none, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, out: license, why: "GPL-3.0，不能随项目交付"}
+        - {name: "bm25s", project: https://github.com/xhluca/bm25s, version: "0.3.17", lang: python, license: "MIT", fit: {extras: "none", released: "2026-11-13", commits: 60, license_use: project, deploy: "Python 的服务，索引整份在内存里", vulns: "none"}, out: deploy, why: "整份重建的静态索引：没有增量写入、删除、短语、过滤与分面"}
+        - {name: "MiniSearch", project: https://github.com/lucaong/minisearch, version: "7.2.0", lang: javascript, license: "MIT", fit: {extras: "错字容忍、自动补全", released: "2025-09-16", commits: 0, license_use: project, deploy: "Node.js 的服务，索引整份在内存里", vulns: "none"}, out: deploy, why: "为浏览器里的几千篇设计，索引整份在内存里，没有持久化的增量写入"}
+    - part: 高亮
+      status: 进行中
+      note: >-
+        searchText 与 searchHybrid 的 highlight：把原文重新分析一遍，标出查询的词（含词首、错字与整条短语），给出原文的码位位置与不切断词的节录，节录先取含不同词最多的。只分析这一页的结果，所以与索引大小无关。
+        用例里整段标记的期望值由 tests/make 的参照写法算出；节录的取法由 behavior_test.go 的性质测试守着（原文的一段、不超长、不切断词、互不重叠）。不计时：适配已定
+      refs:
+        - {title: "契约 contract/openapi.yaml 的 Excerpt"}
+        - {title: "Apache Lucene 的 UnifiedHighlighter", url: https://lucene.apache.org/core/10_3_2/highlighter/index.html}
+        - {title: "PostgreSQL 18 文档 12.3.4 Highlighting Results", url: https://www.postgresql.org/docs/18/textsearch-controls.html}
+      search:
+        standard: none
+        complete: ["Apache Lucene"]
+        used: ["PostgreSQL 全文检索", "Apache Lucene"]
+        best: {go: [bleve], rust: [tantivy], c_cpp: ["PostgreSQL 全文检索"], python: none, java: ["Apache Lucene"], javascript: [mark.js]}
+        new: none
+        sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
+      rewrite: {condition: flawed, why: "高亮要用建索引的同一套分析，现成的都绑着自己的分析器或索引"}
+      candidates:
+        - {own: true, lang: go, note: 适配已定，不测：别的都按自己的分析器或在浏览器里标，对不上我们索引里的词}
+        - {name: "PostgreSQL 全文检索", project: https://www.postgresql.org/docs/18/textsearch.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", fit: {extras: "none", released: "2026-11-12", commits: 3446, license_use: project, deploy: "数据库自带", vulns: "none"}, why: "ts_headline 按它自己的解析器重新切词，对不上我们的词；只给加了标记的文本，不给位置，原文里有同样的标记时分不开"}
+        - {name: "Apache Lucene", project: https://github.com/apache/lucene, version: "10.6.1", lang: java, license: "Apache-2.0", roles: [blueprint], fit: {extras: "按句子分段、按 BM25 给段落打分", released: "2026-12-08", commits: 1090, license_use: blueprint, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "要用它的索引与分析器；节录按词的覆盖挑选的想法取自它的 UnifiedHighlighter"}
+        - {name: "bleve", project: https://github.com/blevesearch/bleve, version: "v2.6.4", lang: go, license: "Apache-2.0", fit: {extras: "none", released: "2026-11-25", commits: 95, license_use: project, deploy: "Go 库，进程内", vulns: "none"}, why: "高亮要它的索引里存的位置；单独拿出来用不了"}
+        - {name: "tantivy", project: https://github.com/quickwit-oss/tantivy, version: "0.27.0", lang: rust, license: "MIT", fit: {extras: "none", released: "2026-10-17", commits: 513, license_use: project, deploy: "Rust crate，经 WASM 或服务", vulns: "none"}, why: "SnippetGenerator 要它的分析器与索引的统计，按字节给位置，每个字段只给一段"}
+        - {name: "mark.js", project: https://github.com/julmot/mark.js, version: "8.11.1", lang: javascript, license: "MIT", fit: {extras: "none", released: "2018-01-11", commits: 0, license_use: project, deploy: "浏览器里的库", vulns: "none"}, why: "在网页的节点上按字面找词，不认词干与成对的字；2022 年以后没有提交"}
+  "向量近邻检索":
+    - part: 向量近邻检索
+      status: 进行中
+      note: >-
+        searchVectors：过滤与取近邻在同一条查询里。过滤放过的有向量的文档不超过 1 万篇时逐个比较，多于它时沿 HNSW 图走并边走边测过滤（pgvector 的迭代扫描，宽松顺序，多取一倍再排序），走完仍不够数时回到逐个比较，所以从不少给；回答里的 exact 说明是哪一种。每个索引自己一张表、一个图，维度与距离各定各的；向量默认存 16 位浮点（halfvec）。
+        图的召回（behavior_test.go，5000 个聚类的 16 维向量，前 10 个对逐个比较，每种过滤 40 次）：全部、1/2、1/10、1/50、1/100 放过时都在 0.99 以上，低于 0.95 测试就失败。
+        用例：tests/make 逐个比较算出的 15 个，加上 bench/cases/large.go 在两万个 128 维、200 个聚类上生成的 30 个（五种过滤各 6 个），距离要对、前 10 个至少对 9 个。只读不写，落盘与否不影响；两万个向量的库第一次建约半分钟，在计时之外
+      refs:
+        - {title: "pgvector 1.0.0", url: https://github.com/pgvector/pgvector}
+        - {title: "Malkov 与 Yashunin 2018，HNSW", url: https://doi.org/10.1109/TPAMI.2018.2889473}
+        - {title: "ann-benchmarks", url: https://ann-benchmarks.com}
+        - {title: "kb知识库 03.10.03 向量数据库"}
+      search:
+        standard: none
+        complete: [Milvus, Qdrant]
+        used: ["pgvector 逐个比较", faiss]
+        best: {go: [coder/hnsw], rust: [Qdrant, LanceDB], c_cpp: [hnswlib, faiss, USearch], python: [Annoy], java: [jvector], javascript: [hnswlib-node]}
+        new: [pgvectorscale, VectorChord, LanceDB, sqlite-vec, DiskANN]
+        sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
+      candidates:
+        - {own: true, lang: go, uses: [pgvector 1.0.0 的 HNSW 与迭代扫描], cases: 45/45}
+        - {name: "pgvector 的 IVFFlat", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured], fit: {extras: "建得快、索引小", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, why: "要在有代表性的数据之后才能建，数据分布变了要重建，空索引开始逐批写入的用法用不了；默认的列表数读得少，带过滤时漏得多，要读 20 个列表里的 16 个用例才全过"}
+        - {name: "pgvector 逐个比较", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, why: "就是所选实现在过滤放过得少时用的那一半；放过的多时每次都比较全部"}
+        - {name: "pgvectorscale", project: https://github.com/timescale/pgvectorscale, version: "0.9.1", lang: rust, license: "PostgreSQL", fit: {extras: "磁盘上的图（StreamingDiskANN）、二值量化", released: "2026-09-04", commits: 16, license_use: project, deploy: "数据库的扩展，在 pgvector 之外再装一个", vulns: "none"}, out: deploy, why: "客户的数据库上只能假定有 pgvector；按标签过滤要标签是一小组整数，几千个权限范围放不进。一个索引几千万个向量、内存放不下图时值得再比"}
+        - {name: "VectorChord", project: https://github.com/supervc-stack/VectorChord, version: "1.1.1", lang: rust, license: "AGPL-3.0 OR Elastic-2.0", fit: {extras: "RaBitQ 量化的 IVF，亿级", released: "2026-02-28", commits: 37, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "两种许可都不能用于随项目交付的产品"}
+        - {name: "hnswlib", project: https://github.com/nmslib/hnswlib, version: "0.9.0", lang: c_cpp, license: "Apache-2.0", fit: {extras: "none", released: "2026-03-28", commits: 18, license_use: project, deploy: "C++ 库，要 cgo，图整份在内存里", vulns: "none"}, out: deploy, why: "图在数据库之外：不和文档一起提交、备份与恢复，权限的过滤要把放过的编号整批交给它"}
+        - {name: "faiss", project: https://github.com/facebookresearch/faiss, version: "1.16.1", lang: c_cpp, license: "MIT", fit: {extras: "各种量化、GPU", released: "2026-12-04", commits: 888, license_use: project, deploy: "C++ 库，要 cgo 或 Python 的服务，索引整份在内存里", vulns: "none"}, out: deploy, why: "同 hnswlib"}
+        - {name: "USearch", project: https://github.com/unum-cloud/USearch, version: "2.26.6", lang: c_cpp, license: "Apache-2.0", fit: {extras: "用户自定的距离、从磁盘映射", released: "2026-10-25", commits: 722, license_use: project, deploy: "C++ 库，Go 的绑定要 cgo", vulns: "none"}, out: deploy, why: "同 hnswlib"}
+        - {name: "coder/hnsw", project: https://github.com/coder/hnsw, version: "v0.6.1", lang: go, license: "CC0-1.0", fit: {extras: "none", released: "2024-06-14", commits: 4, license_use: project, deploy: "Go 库，进程内，图整份在内存里", vulns: "none"}, out: deploy, why: "同 hnswlib；没有过滤，近一年 4 次提交"}
+        - {name: "Annoy", project: https://github.com/spotify/annoy, version: "1.17.3", lang: python, license: "Apache-2.0", fit: {extras: "none", released: "2023-06-14", commits: 0, license_use: project, deploy: "C++ 核心带 Python 绑定", vulns: "none"}, out: maintenance, why: "建好就不能再加，没有过滤，停止维护"}
+        - {name: "jvector", project: https://github.com/datastax/jvector, version: "4.0.2", lang: java, license: "Apache-2.0", fit: {extras: "磁盘上的图、乘积量化", released: "2026-10-19", commits: 156, license_use: project, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, out: deploy, why: "同 hnswlib，还要 JVM"}
+        - {name: "hnswlib-node", project: https://github.com/yoshoku/hnswlib-node, version: "3.0.0", lang: javascript, license: "Apache-2.0", fit: {extras: "none", released: "2024-03-11", commits: 107, license_use: project, deploy: "Node.js 的服务", vulns: "none"}, out: deploy, why: "hnswlib 的绑定，同它的理由"}
+        - {name: "DiskANN", project: https://github.com/microsoft/DiskANN, version: "0.64.0", lang: rust, license: "MIT", fit: {extras: "磁盘上的图、带标签的过滤", released: "2026-12-11", commits: 450, license_use: project, deploy: "Rust 库，单独的服务，索引是本机的文件", vulns: "none"}, out: deploy, why: "为一台机器放上亿个向量设计；索引在数据库之外"}
+        - {name: "sqlite-vec", project: https://github.com/asg017/sqlite-vec, version: "0.1.9", lang: c_cpp, license: "MIT OR Apache-2.0", fit: {extras: "none", released: "2026-03-31", commits: 104, license_use: project, deploy: "SQLite 的扩展", vulns: "none"}, out: deploy, why: "要另带 SQLite 的库；只有逐个比较，没有图"}
+        - {name: "LanceDB", project: https://github.com/lancedb/lancedb, version: "0.42.1", lang: rust, license: "Apache-2.0", fit: {extras: "磁盘上的 IVF-PQ、全文、版本", released: "2026-11-30", commits: 2018, license_use: project, deploy: "Rust 库或服务，自己的列存文件", vulns: "none"}, out: deploy, why: "另一个存储：不和文档一起提交、备份与恢复"}
+        - {name: "Qdrant", project: https://github.com/qdrant/qdrant, version: "1.20.3", lang: rust, license: "Apache-2.0", fit: {extras: "按字段建索引的过滤、量化、稀疏向量、融合", released: "2026-12-01", commits: 2498, license_use: project, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, out: deploy, why: "过滤做得最好（边走图边过滤、按放过的数量改用逐个比较，我们的做法照它的想法）；每个客户多一个服务与同步链路。向量多到与业务的库争内存时再比"}
+        - {name: "Milvus", project: https://github.com/milvus-io/milvus, version: "2.6.28", lang: go, license: "Apache-2.0", fit: {extras: "十几种索引、GPU、稀疏向量", released: "2026-12-09", commits: 2841, license_use: project, deploy: "一组服务（etcd、对象存储、几种节点）或单机版", vulns: "GO-2025-4114、GO-2026-4481"}, out: vulns, why: "为多台机器设计，部署成本明显不相称"}
+        - {name: "Weaviate", project: https://github.com/weaviate/weaviate, version: "1.41.3", lang: go, license: "BSD-3-Clause", fit: {extras: "混合检索、模块化的向量化", released: "2026-12-10", commits: 11243, license_use: project, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, out: deploy, why: "同 Qdrant 的理由"}
+  "全文加向量的混合检索":
+    - part: 混合检索的融合
+      status: 进行中
+      note: >-
+        searchHybrid：同一个过滤下跑 searchText 与 searchVectors，各取前若干名（candidates），按名次融合（RRF，k = 60，默认）或按分数融合（各自拉到 0 到 1 再加权）。默认用名次：两边的分数不可比，名次不用调；有项目自己的评测问题、调得动权重时按分数更好（Bruch 等 2023）。
+        用例由 tests/make 照公式算出。不计时：适配已定，两百个名次的求和每次几十微秒，相对两次检索可以忽略
+      refs:
+        - {title: "Cormack、Clarke 与 Büttcher 2009，Reciprocal Rank Fusion", url: https://doi.org/10.1145/1571941.1572114}
+        - {title: "Bruch、Gai 与 Ingber 2023，An Analysis of Fusion Functions for Hybrid Retrieval", url: https://doi.org/10.1145/3596512}
+        - {title: "kb知识库 03.10.04 混合检索与排序、13.02.06 混合检索"}
+      search:
+        standard: none
+        complete: [ranx]
+        used: [LangChain, OpenSearch]
+        best: {go: [bleve], rust: [Qdrant], c_cpp: none, python: [ranx], java: ["Apache Lucene"], javascript: [LangChain]}
+        new: [Qdrant, bleve]
+        sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
+      rewrite: {condition: cheap, why: "公式几行，现成的都绑着自己的检索结果"}
+      candidates:
+        - {own: true, lang: go, note: 适配已定，不测}
+        - {name: "ranx", project: https://github.com/AmenRa/ranx, version: "0.3.21", lang: python, license: "MIT", fit: {extras: "二十几种融合与自动调权", released: "2025-08-07", commits: 0, license_use: project, deploy: "Python 的库", vulns: "none"}, why: "二十几种融合，为离线评测设计；几十行的公式不为它单独起 Python 服务"}
+        - {name: "LangChain", project: https://github.com/langchain-ai/langchain, version: "1.6.0", lang: python, license: "MIT", fit: {extras: "none", released: "2026-12-10", commits: 2467, license_use: project, deploy: "Python 或 Node.js 的库", vulns: "none"}, why: "EnsembleRetriever 只有加权的 RRF，按文本内容认同一篇文档；要单独起服务"}
+        - {name: "Qdrant", project: https://github.com/qdrant/qdrant, version: "1.20.3", lang: rust, license: "Apache-2.0", fit: {extras: "RRF 与按分布归一（DBSF）", released: "2026-12-01", commits: 2498, license_use: project, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "融合在它自己的检索里，单独用不了"}
+        - {name: "OpenSearch", project: https://github.com/opensearch-project/OpenSearch, version: "3.10.1", lang: java, license: "Apache-2.0", fit: {extras: "RRF、最小最大与 L2 归一", released: "2026-11-24", commits: 1526, license_use: project, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "同 Qdrant"}
+        - {name: "Apache Lucene", project: https://github.com/apache/lucene, version: "10.6.1", lang: java, license: "Apache-2.0", fit: {extras: "none", released: "2026-12-08", commits: 1090, license_use: project, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "TopDocs.rrf 只认它自己的结果"}
+        - {name: "bleve", project: https://github.com/blevesearch/bleve, version: "v2.6.4", lang: go, license: "Apache-2.0", fit: {extras: "none", released: "2026-11-25", commits: 95, license_use: project, deploy: "Go 库，进程内", vulns: "none"}, why: "RRF 与按分数的融合只认它自己的结果"}
+  "自动补全与联想":
+    - part: 自动补全
+      status: 进行中
+      note: >-
+        complete：给出文档带着的补全项（标题、名字、常用的问法）里，以输入开头、某个词以输入开头或别名以输入开头的，按权重排，在同一个过滤下。每项写入时生成几个键（从每个词、每个汉字开始的其余部分，中文再加全拼与首字母，经 needs 调 lexical 的拼音），查询是 B 树上的一段范围；读音由调用方作别名给（日文的假名、罗马字）。
+        用例由 tests/make 的参照写法算出，拼音取自 CC-CEDICT。不计时：适配已定
+      refs:
+        - {title: "CC-CEDICT", url: https://cc-cedict.org}
+        - {title: "PostgreSQL 18 文档 11.10 Operator Classes（C 排序规则下的前缀）", url: https://www.postgresql.org/docs/18/indexes-opclass.html}
+        - {title: "kb知识库 15.01.03.03 字典树、16.01.11.04 搜索自动补全"}
+      search:
+        standard: none
+        complete: [Elasticsearch, RediSearch]
+        used: [Elasticsearch, pg_trgm]
+        best: {go: [vellum, go-radix], rust: [fst, Sonic], c_cpp: [marisa-trie], python: [marisa-trie], java: ["Apache Lucene"], javascript: [Fuse.js]}
+        new: [Meilisearch]
+        sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
+      rewrite: {condition: flawed, why: "现成的补全都是内存里或另存的结构，不和文档一起写、一起删，也不在查询里按权限过滤；剩下的就是一张键的表与一个 B 树范围"}
+      candidates:
+        - {own: true, lang: go, uses: [PostgreSQL 的 B 树, 经 needs 调 lexical 的拼音与繁转简], note: 适配已定，不测}
+        - {name: "pg_trgm", project: https://www.postgresql.org/docs/18/pgtrgm.html, version: "18.7", lang: c_cpp, license: "PostgreSQL", fit: {extras: "中间匹配、按相似度容错", released: "2026-11-12", commits: 3446, license_use: project, deploy: "PostgreSQL 自带的 contrib 扩展，不一定装了", vulns: "none"}, why: "一两个字的输入抽不出三元组，用不上索引，补全正是从一两个字开始；拼音与首字母照样要另存键"}
+        - {name: "vellum", project: https://github.com/blevesearch/vellum, version: "v1.2.1", lang: go, license: "Apache-2.0", fit: {extras: "按编辑距离的自动机", released: "2026-11-02", commits: 2, license_use: project, deploy: "Go 库，进程内", vulns: "none"}, why: "不可改的 FST：加一项要重建；没有过滤与权重的次序"}
+        - {name: "go-radix", project: https://github.com/armon/go-radix, version: "v1.0.0", lang: go, license: "MIT", fit: {extras: "none", released: "2018-08-24", commits: 0, license_use: project, deploy: "Go 库，进程内", vulns: "none"}, why: "内存里的树，每个进程一份，不和文档一起提交；没有过滤"}
+        - {name: "fst", project: https://github.com/BurntSushi/fst, version: "0.4.7", lang: rust, license: "Unlicense OR MIT", fit: {extras: "none", released: "2021-06-06", commits: 0, license_use: project, deploy: "Rust crate，经 WASM", vulns: "none"}, why: "同 vellum"}
+        - {name: "marisa-trie", project: https://github.com/s-yata/marisa-trie, version: "0.3.1", lang: c_cpp, license: "BSD-2-Clause OR LGPL-2.1", fit: {extras: "极小的体积", released: "2025-07-20", commits: 8, license_use: project, deploy: "C++ 库，要 cgo", vulns: "none"}, why: "同 vellum"}
+        - {name: "Apache Lucene", project: https://github.com/apache/lucene, version: "10.6.1", lang: java, license: "Apache-2.0", fit: {extras: "容错、按上下文过滤", released: "2026-12-08", commits: 1090, license_use: project, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "建议器是另建的 FST 或索引，加一项要重建；要 JVM"}
+        - {name: "Elasticsearch", project: https://github.com/elastic/elasticsearch, version: "9.6.0", lang: java, license: "AGPL-3.0 OR SSPL-1.0 OR Elastic-2.0", fit: {extras: "容错、按上下文加权", released: "2026-12-07", commits: 16112, license_use: none, deploy: "JVM 的服务，常驻内存几百 MB 起，另存一份数据，要同步与自己的备份", vulns: "none"}, out: license, why: "许可不能随项目交付；过滤只能用事先写进补全项的上下文"}
+        - {name: "RediSearch", project: https://github.com/RediSearch/RediSearch, version: "2.10.31", lang: c_cpp, license: "RSALv2 OR SSPL-1.0 OR AGPL-3.0", fit: {extras: "容错", released: "2026-06-17", commits: 2410, license_use: none, deploy: "Redis 的模块", vulns: "none"}, out: license, why: "许可不能随项目交付；补全词典没有过滤"}
+        - {name: "Meilisearch", project: https://github.com/meilisearch/meilisearch, version: "1.60.1", lang: rust, license: "MIT", fit: {extras: "错字容忍、拼音", released: "2026-12-10", commits: 1959, license_use: project, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "补全就是边输入边搜，要另起一个服务"}
+        - {name: "Sonic", project: https://github.com/valeriansaliou/sonic, version: "1.10.2", lang: rust, license: "MPL-2.0", fit: {extras: "none", released: "2026-10-05", commits: 608, license_use: project, deploy: "单独的服务，另存一份数据，要同步与自己的备份", vulns: "none"}, why: "只补全一个词，没有权重与过滤"}
+        - {name: "Fuse.js", project: https://github.com/krisk/Fuse, version: "7.5.0", lang: javascript, license: "Apache-2.0", fit: {extras: "模糊匹配", released: "2026-07-13", commits: 243, license_use: project, deploy: "浏览器或 Node.js 里的库", vulns: "none"}, why: "逐个模糊匹配，为几千项设计；没有过滤"}

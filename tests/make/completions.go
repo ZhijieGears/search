@@ -7,7 +7,6 @@ import (
 	"strings"
 )
 
-// offer is a completion with every way to begin typing it, already in lower case, without accents and simplified.
 type offer struct {
 	text    string
 	weight  int

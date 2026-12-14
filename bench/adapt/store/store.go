@@ -28,13 +28,11 @@ import (
 	"github.com/ZhijieGears/search/internal/lexdata"
 )
 
-// Store is the Gear on that database, and the database as its owner sees it, where the other candidates keep theirs.
 type Store struct {
 	Gear  *search.Gear
 	Owner *pgxpool.Pool
 }
 
-// Open makes the database unless another program of the run has.
 var Open = sync.OnceValue(func() *Store {
 	s, err := open(context.Background())
 	if err != nil {
@@ -112,7 +110,6 @@ func connect(ctx context.Context, db dbtest.DB) (*Store, error) {
 	return &Store{g, owner}, owner.Ping(ctx)
 }
 
-// content is what the database is made from.
 func content(root string) (string, error) {
 	h := sha256.New()
 	files, err := filepath.Glob(filepath.Join(root, "migrations", "*.sql"))
@@ -204,8 +201,6 @@ func (s *Store) fill(ctx context.Context, index gen.Name, settings gen.Settings,
 	return nil
 }
 
-// Tables gives the tables of the index a candidate reads, made once by the candidate's script; %[1]d in it is the
-// number the Gear's tables of the index end with.
 func (s *Store) Tables(ctx context.Context, index, schema, script string) (int64, error) {
 	var id int64
 	err := s.Owner.QueryRow(ctx, "SELECT g.id FROM gear_search.search_index i JOIN gear_search.generation g ON g.index_id = i.id WHERE i.name = $1", index).Scan(&id)

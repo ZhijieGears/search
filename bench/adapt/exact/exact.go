@@ -1,4 +1,3 @@
-// Package exact compares a vector with every document the filter lets through, without an index.
 package exact
 
 import (

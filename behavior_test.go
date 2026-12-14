@@ -139,7 +139,6 @@ func asJSON(t testing.TB, v any) string {
 	return string(must[[]byte](t)(json.Marshal(v)))
 }
 
-// answers asks everything that can be asked of an index under a filter.
 func answers(t testing.TB, g *Gear, index gen.Name, f gen.Filter, seed uint64) []string {
 	t.Helper()
 	r := rand.New(rand.NewPCG(seed, 1))
@@ -164,8 +163,8 @@ func answers(t testing.TB, g *Gear, index gen.Name, f gen.Filter, seed uint64) [
 	}
 }
 
-// Whatever a filter hides must not show anywhere in an answer: it has to be the answer of an index that never had
-// the hidden documents.
+// The Permissions paragraph of contract/openapi.yaml: an answer is the one an index holding only the documents the
+// filter lets through would give.
 func TestAFilterAnswersLikeAnIndexOfWhatItLetsThrough(t *testing.T) {
 	c, _ := configured(t, gearkit.Config{})
 	g := gear(t, c)
@@ -190,7 +189,6 @@ func TestAFilterAnswersLikeAnIndexOfWhatItLetsThrough(t *testing.T) {
 	}
 }
 
-// same holds an index against one made anew from the documents it should have.
 func same(t *testing.T, g *Gear, index gen.Name, docs map[string]gen.Document) {
 	t.Helper()
 	list := make([]gen.Document, 0, len(docs))
@@ -212,7 +210,6 @@ func same(t *testing.T, g *Gear, index gen.Name, docs map[string]gen.Document) {
 	}
 }
 
-// Writers that share documents, and searches beside them; what is left is what the last write of each document said.
 func TestConcurrentWritesAndSearches(t *testing.T) {
 	c, _ := configured(t, gearkit.Config{})
 	g := gear(t, c)
@@ -238,7 +235,6 @@ func TestConcurrentWritesAndSearches(t *testing.T) {
 		writers.Go(func() {
 			r := rand.New(rand.NewPCG(uint64(w), 9))
 			for range 15 {
-				// The keys of the writers are their own, but for those beginning with s; all writers put the same there.
 				var docs []gen.Document
 				for _, k := range r.Perm(20)[:8] {
 					docs = append(docs, randomDocument(r, fmt.Sprintf("%d-%02d", w, k)))
@@ -273,7 +269,7 @@ func TestConcurrentWritesAndSearches(t *testing.T) {
 	same(t, g, "busy", want)
 }
 
-// An index is rebuilt and switched twice while documents are put, deleted and searched.
+// startRebuild of contract/openapi.yaml: searches go on on the old index, and writes go to both.
 func TestRebuildWhileInUse(t *testing.T) {
 	c, _ := configured(t, gearkit.Config{})
 	g := gear(t, c)
@@ -343,7 +339,6 @@ func TestRebuildWhileInUse(t *testing.T) {
 	same(t, g, "live", want)
 }
 
-// tables gives every table of the Gear with all its rows as text.
 func tables(t *testing.T, url string) map[string]string {
 	t.Helper()
 	conn := must[*pgx.Conn](t)(pgx.Connect(ctx, url))
@@ -377,7 +372,6 @@ func TestDeletingAPersonLeavesNothingBehind(t *testing.T) {
 	}
 	docs = append(docs, secret("zyxwina-1", docs[0]), secret("zyxwina-2", docs[1]))
 	fill(t, g, "people", docs)
-	// One that named the person and is put again without, one while a rebuild holds it twice.
 	plain := docs[2]
 	plain.Key = "zz"
 	named := secret("zz", plain)
@@ -417,8 +411,7 @@ func TestDeletingAPersonLeavesNothingBehind(t *testing.T) {
 	}
 }
 
-// The graph of an index answers nearly what comparing with every document does, with any share of the documents let
-// through, and never fewer.
+// searchVectors of contract/openapi.yaml: approximate, but never fewer hits than asked for.
 func TestApproximateSearchUnderFilters(t *testing.T) {
 	c, _ := configured(t, gearkit.Config{})
 	g := gear(t, c)

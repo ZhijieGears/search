@@ -11,7 +11,6 @@ import (
 	"github.com/ZhijieGears/search/gen"
 )
 
-// marker finds the words of a query in the texts of the documents it found, by analysing them again.
 type marker struct {
 	analyzer *analyzer
 	fields   []gen.Name
@@ -65,7 +64,6 @@ func (s *Store) marker(g *generation, q *textQuery, h gen.OptHighlight) (*marker
 	return m, nil
 }
 
-// found is a run of the text that is to be marked, with the word of the query it stands for.
 type found struct{ start, end, word int }
 
 func (m *marker) mark(ctx context.Context, d *gen.Document, out *[]gen.Excerpt) error {
@@ -136,7 +134,6 @@ func same(terms, way []string, open bool) bool {
 	return true
 }
 
-// cut chooses the windows of the text with the most different words, then the most of them, then the first.
 func (m *marker) cut(field gen.Name, text []rune, ts []token, marks []found) []gen.Excerpt {
 	var out []gen.Excerpt
 	taken := make([]bool, len(marks))
@@ -154,7 +151,6 @@ func (m *marker) cut(field gen.Name, text []rune, ts []token, marks []found) []g
 				n++
 			}
 			if n == 0 {
-				// One word longer than an excerpt may be.
 				n, k = 1, i+1
 			}
 			if len(words) > bestWords || (len(words) == bestWords && n > bestMarks) {
@@ -192,8 +188,6 @@ func (m *marker) cut(field gen.Name, text []rune, ts []token, marks []found) []g
 	return out
 }
 
-// window widens the run of marks evenly to the length of an excerpt, between the excerpts beside it, and then back to
-// whole words.
 func (m *marker) window(text []rune, ts []token, first, last, least, most int) (int, int) {
 	room := max(0, m.length-(last-first))
 	start := max(least, first-room/2)
