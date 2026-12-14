@@ -508,3 +508,175 @@ func TestValuesAreNeverSQL(t *testing.T) {
 		}
 	}
 }
+
+func TestProblemsSayWhatIsWrong(t *testing.T) {
+	c, _ := configured(t, gearkit.Config{})
+	g := gear(t, c)
+	r := rand.New(rand.NewPCG(8, 8))
+	docs := []gen.Document{randomDocument(r, "000"), randomDocument(r, "001")}
+	docs[0].Vector.SetTo(gen.Vector{Model: "m", Values: direction(r)})
+	fill(t, g, "one", docs)
+	bare := testSettings()
+	bare.Vector.Reset()
+	must[*gen.Index](t)(g.CreateIndex(ctx, &gen.CreateIndexRequest{Index: "bare", Settings: bare}))
+	everything := gen.Filter{All: []gen.Filter{}}
+	put := func(change func(d *gen.Document)) error {
+		d := gen.Document{Key: "x"}
+		change(&d)
+		_, err := g.PutDocuments(ctx, &gen.PutDocumentsRequest{Index: "one", Documents: []gen.Document{d}})
+		return err
+	}
+	ask := func(change func(q *gen.SearchTextRequest)) error {
+		q := &gen.SearchTextRequest{Index: "one", Query: gen.TextQuery{Text: "invoice"}, Filter: everything}
+		change(q)
+		_, err := g.SearchText(ctx, q)
+		return err
+	}
+	near := func(index gen.Name, v gen.Vector) error {
+		_, err := g.SearchVectors(ctx, &gen.SearchVectorsRequest{Index: index, Vector: v, Filter: everything})
+		return err
+	}
+	filtered := func(f gen.Filter) error {
+		return ask(func(q *gen.SearchTextRequest) { q.Filter = f })
+	}
+	field := func(name gen.Name) gen.Filter { return gen.Filter{Field: gen.NewOptName(name)} }
+	with := func(f gen.Filter, change func(f *gen.Filter)) gen.Filter {
+		change(&f)
+		return f
+	}
+	deep := everything
+	for range 20 {
+		deep = gen.Filter{All: []gen.Filter{deep}}
+	}
+	many := make([]string, 30_000)
+	for i := range many {
+		many[i] = fmt.Sprint(i)
+	}
+	half := with(field("reader"), func(f *gen.Filter) { f.In = many })
+	second := func(_ any, err error) error { return err }
+	wide := make([]string, 300_000)
+	for i := range wide {
+		wide[i] = string([]rune{rune(0x4E00 + r.IntN(20000)), rune(0x4E00 + r.IntN(20000))})
+	}
+	for _, p := range []struct {
+		what, code string
+		err        error
+	}{
+		{"an index that is not there", "search.index_not_found", near("none", gen.Vector{Model: "m", Values: direction(r)})},
+		{"an index that has other settings", "search.index_exists", second(g.CreateIndex(ctx, &gen.CreateIndexRequest{Index: "one", Settings: bare}))},
+		{"a query vector of another model", "search.model_mismatch", near("one", gen.Vector{Model: "other", Values: direction(r)})},
+		{"a document vector of another model", "search.model_mismatch", put(func(d *gen.Document) { d.Vector.SetTo(gen.Vector{Model: "other", Values: direction(r)}) })},
+		{"a vector for an index without", "search.no_vectors", near("bare", gen.Vector{Model: "m", Values: direction(r)})},
+		{"advancing no rebuild", "search.no_rebuild", second(g.AdvanceRebuild(ctx, &gen.AdvanceRebuildRequest{Index: "one"}))},
+		{"switching to no rebuild", "search.no_rebuild", second(g.SwitchIndex(ctx, &gen.SwitchIndexRequest{Index: "one"}))},
+		{"cancelling no rebuild", "search.no_rebuild", second(g.CancelRebuild(ctx, &gen.IndexRequest{Index: "one"}))},
+		{"listing no rebuild", "search.no_rebuild", second(g.ListDocuments(ctx, &gen.ListDocumentsRequest{Index: "one", Rebuild: gen.NewOptBool(true)}))},
+
+		{"a key twice", gearkit.CodeInvalidRequest, second(g.PutDocuments(ctx, &gen.PutDocumentsRequest{Index: "one", Documents: []gen.Document{{Key: "x"}, {Key: "x"}}}))},
+		{"a text field the index has not", gearkit.CodeInvalidRequest, put(func(d *gen.Document) { d.Texts = []gen.FieldText{{Field: "footer", Text: "a"}} })},
+		{"a filter field the index has not", gearkit.CodeInvalidRequest, put(func(d *gen.Document) { d.Attributes = []gen.Attribute{{Field: "color", Values: []string{"a"}}} })},
+		{"two numbers", gearkit.CodeInvalidRequest, put(func(d *gen.Document) { d.Attributes = []gen.Attribute{{Field: "level", Values: []string{"1", "2"}}} })},
+		{"no number", gearkit.CodeInvalidRequest, put(func(d *gen.Document) { d.Attributes = []gen.Attribute{{Field: "level", Values: []string{"1e5"}}} })},
+		{"U+0000", gearkit.CodeInvalidRequest, put(func(d *gen.Document) { d.Texts = []gen.FieldText{{Field: "body", Text: "a\x00b"}} })},
+		{"too many dimensions", gearkit.CodeInvalidRequest, put(func(d *gen.Document) { d.Vector.SetTo(gen.Vector{Model: "m", Values: make([]float32, 17)}) })},
+		{"no direction", gearkit.CodeInvalidRequest, put(func(d *gen.Document) { d.Vector.SetTo(gen.Vector{Model: "m", Values: make([]float32, 16)}) })},
+		{"beyond binary16", gearkit.CodeInvalidRequest, near("one", gen.Vector{Model: "m", Values: append([]float32{70_000}, make([]float32, 15)...)})},
+		{"too many different words", gearkit.CodeInvalidRequest, put(func(d *gen.Document) { d.Texts = []gen.FieldText{{Field: "body", Text: strings.Join(wide, " ")}} })},
+
+		{"an empty condition", gearkit.CodeInvalidRequest, filtered(gen.Filter{})},
+		{"two conditions in one", gearkit.CodeInvalidRequest, filtered(gen.Filter{All: []gen.Filter{}, Any: []gen.Filter{}})},
+		{"a field without a condition", gearkit.CodeInvalidRequest, filtered(field("reader"))},
+		{"a field the index has not", gearkit.CodeInvalidRequest, filtered(with(field("color"), func(f *gen.Filter) { f.In = []string{"a"} }))},
+		{"values without a field", gearkit.CodeInvalidRequest, filtered(gen.Filter{All: []gen.Filter{}, In: []string{"a"}})},
+		{"a range of keywords", gearkit.CodeInvalidRequest, filtered(with(field("reader"), func(f *gen.Filter) { f.From.SetTo("a") }))},
+		{"a range to no number", gearkit.CodeInvalidRequest, filtered(with(field("level"), func(f *gen.Filter) { f.To.SetTo("high") }))},
+		{"nested too deep", gearkit.CodeInvalidRequest, filtered(deep)},
+		{"too many values together", gearkit.CodeInvalidRequest, filtered(gen.Filter{Any: []gen.Filter{half, half}})},
+
+		{"a facet the index has not", gearkit.CodeInvalidRequest, ask(func(q *gen.SearchTextRequest) { q.Facets = []gen.FacetRequest{{Field: "level"}} })},
+		{"searching a field the index has not", gearkit.CodeInvalidRequest, ask(func(q *gen.SearchTextRequest) { q.Query.Fields = []gen.FieldWeight{{Field: "footer"}} })},
+		{"marking a field that is not searched", gearkit.CodeInvalidRequest, ask(func(q *gen.SearchTextRequest) {
+			q.Query.Fields = []gen.FieldWeight{{Field: "title"}}
+			q.Highlight.SetTo(gen.Highlight{Fields: []gen.Name{"body"}})
+		})},
+		{"a phrase without a word", gearkit.CodeInvalidRequest, ask(func(q *gen.SearchTextRequest) { q.Query.Phrases = []string{"?!"} })},
+		{"what the contract forbids, called in the process", gearkit.CodeInvalidRequest, ask(func(q *gen.SearchTextRequest) { q.Limit.SetTo(1000) })},
+	} {
+		if p.err == nil {
+			t.Errorf("%s: no error", p.what)
+			continue
+		}
+		got := g.NewError(ctx, p.err).Response
+		if got.Code != p.code || got.Retryable || got.Detail.Value == "" {
+			t.Errorf("%s: %s, %v; %s", p.what, got.Code, got.Retryable, got.Detail.Value)
+		}
+	}
+	must[*gen.Index](t)(g.StartRebuild(ctx, &gen.StartRebuildRequest{Index: "one", Settings: gen.NewOptSettings(func() gen.Settings {
+		s := testSettings()
+		s.Vector.Value.Model = "next"
+		return s
+	}())}))
+	if _, err := g.StartRebuild(ctx, &gen.StartRebuildRequest{Index: "one"}); g.NewError(ctx, err).Response.Code != "search.rebuild_running" {
+		t.Errorf("a second rebuild: %v", err)
+	}
+	for _, left := range []string{"documents are left", "no vector"} {
+		_, err := g.SwitchIndex(ctx, &gen.SwitchIndexRequest{Index: "one"})
+		if p := g.NewError(ctx, err).Response; p.Code != "search.rebuild_incomplete" || !strings.Contains(p.Detail.Value, left) {
+			t.Errorf("switching too early: %v", err)
+		}
+		must[*gen.RebuildProgress](t)(g.AdvanceRebuild(ctx, &gen.AdvanceRebuildRequest{Index: "one"}))
+	}
+}
+
+func TestExcerptsAreCutFromTheText(t *testing.T) {
+	c, _ := configured(t, gearkit.Config{})
+	g := gear(t, c)
+	r := rand.New(rand.NewPCG(21, 4))
+	docs := make([]gen.Document, 60)
+	for i := range docs {
+		docs[i] = gen.Document{Key: gen.Key(fmt.Sprintf("%03d", i)), Texts: []gen.FieldText{{Field: "title", Text: sentence(r, 3)}, {Field: "body", Text: sentence(r, 5+r.IntN(300)) + " naïve 🙂 Ｃｒａｎｅｓ"}}}
+	}
+	fill(t, g, "cut", docs)
+	letter := func(c rune) bool { return c != ' ' && c < 0x2E80 }
+	for _, query := range []string{"invoice payment", "供应商 crane", "naive", "contract"} {
+		for _, length := range []int{20, 60, 200} {
+			const most = 3
+			hits := must[*gen.TextHits](t)(g.SearchText(ctx, &gen.SearchTextRequest{
+				Index: "cut", Query: gen.TextQuery{Text: query}, Filter: gen.Filter{All: []gen.Filter{}}, Limit: gen.NewOptInt(60),
+				Highlight: gen.NewOptHighlight(gen.Highlight{Length: gen.NewOptInt(length), Excerpts: gen.NewOptInt(most)}), Include: []gen.Include{gen.IncludeTexts},
+			}))
+			if len(hits.Hits) == 0 {
+				t.Fatalf("%s: no hit", query)
+			}
+			for _, h := range hits.Hits {
+				byField := map[gen.Name]int{}
+				if len(h.Highlights) == 0 {
+					t.Errorf("%s in %s: nothing marked", query, h.Key)
+				}
+				end := map[gen.Name]int{}
+				for _, e := range h.Highlights {
+					i := slices.IndexFunc(h.Content.Value.Texts, func(x gen.FieldText) bool { return x.Field == e.Field })
+					whole, cut := []rune(h.Content.Value.Texts[i].Text), []rune(e.Text)
+					stop := e.Start + len(cut)
+					if stop > len(whole) || string(whole[e.Start:stop]) != e.Text || len(cut) > length {
+						t.Fatalf("%s in %s: %q at %d is not a part of at most %d of %q", query, h.Key, e.Text, e.Start, length, string(whole))
+					}
+					if (e.Start > 0 && letter(whole[e.Start-1]) && letter(cut[0])) || (stop < len(whole) && letter(cut[len(cut)-1]) && letter(whole[stop])) {
+						t.Errorf("%s in %s: %q cuts a word of %q", query, h.Key, e.Text, string(whole[max(0, e.Start-12):min(len(whole), stop+12)]))
+					}
+					last := e.Start - 1
+					for _, m := range e.Matches {
+						if m.Start <= last || m.End <= m.Start || m.End > stop {
+							t.Errorf("%s in %s: match %v of %q", query, h.Key, m, e.Text)
+						}
+						last = m.End
+					}
+					if byField[e.Field]++; byField[e.Field] > most || e.Start < end[e.Field] || len(e.Matches) == 0 {
+						t.Errorf("%s in %s: excerpt %d of %s at %d after one to %d, with %d matches", query, h.Key, byField[e.Field], e.Field, e.Start, end[e.Field], len(e.Matches))
+					}
+					end[e.Field] = stop
+				}
+			}
+		}
+	}
+}

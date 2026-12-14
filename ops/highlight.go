@@ -6,6 +6,7 @@ import (
 	"slices"
 	"strings"
 	"unicode"
+	"unicode/utf8"
 
 	"github.com/ZhijieGears/search/gen"
 )
@@ -99,7 +100,7 @@ func (m *marker) find(ts []token, terms []string) []found {
 			out = append(out, found{t.start, t.end, word})
 		}
 		c, _ := character(t, terms[i])
-		if word, ok := m.single[c]; ok {
+		if word, ok := m.single[c]; ok && c != "" {
 			end := t.end
 			if !t.alone {
 				end = ts[i+1].start
@@ -163,7 +164,15 @@ func (m *marker) cut(field gen.Name, text []rune, ts []token, marks []found) []g
 		if best < 0 {
 			break
 		}
-		start, end := m.window(text, ts, marks[best].start, marks[bestEnd-1].end)
+		least, most := 0, len(text)
+		for _, e := range out {
+			if stop := e.Start + utf8.RuneCountInString(e.Text); stop <= marks[best].start {
+				least = max(least, stop)
+			} else {
+				most = min(most, e.Start)
+			}
+		}
+		start, end := m.window(text, ts, marks[best].start, marks[bestEnd-1].end, least, most)
 		e := gen.Excerpt{Field: field, Matches: []gen.Range{}}
 		for i, f := range marks {
 			if f.start < start || f.end > end {
@@ -183,16 +192,13 @@ func (m *marker) cut(field gen.Name, text []rune, ts []token, marks []found) []g
 	return out
 }
 
-// window widens the run of marks evenly to the length of an excerpt, and then back to whole words.
-func (m *marker) window(text []rune, ts []token, start, end int) (int, int) {
-	if len(text) <= m.length {
-		return 0, len(text)
-	}
-	first, last := start, end
-	room := max(0, m.length-(end-start))
-	start = max(0, start-room/2)
-	end = min(len(text), max(end, start+m.length))
-	start = min(start, max(0, min(first, end-m.length)))
+// window widens the run of marks evenly to the length of an excerpt, between the excerpts beside it, and then back to
+// whole words.
+func (m *marker) window(text []rune, ts []token, first, last, least, most int) (int, int) {
+	room := max(0, m.length-(last-first))
+	start := max(least, first-room/2)
+	end := min(most, max(last, start+m.length))
+	start = min(first, max(least, end-m.length))
 	for _, t := range ts {
 		if t.pairs {
 			continue

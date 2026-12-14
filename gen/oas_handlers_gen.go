@@ -1803,11 +1803,11 @@ func (s *Server) handleSearchHybridRequest(args [0]string, argsEscaped bool, w h
 // The score is BM25 (k1 1.2, b 0.75) with the field weights applied to the word counts and lengths
 // before saturation (BM25F), and the word statistics taken from the documents the filter lets through.
 // Counts above 8 in a field are rounded down to 10, 12, 16, 24, 32, 64 or 128; a word found by its
-// beginning or with a typo counts once in a field. Where the query has text that is compared by pairs,
-// its single characters add to the scores of the first 1000 documents found, each as a word whose
-// statistics are taken from those. A score compares hits of one answer, not of two. Scores are rounded
-// to six decimals and equal ones are ordered by key, so the order is total and pages follow on from
-// each other as long as the index does not change.
+// beginning or with a typo counts once in a field. Where the query has Chinese characters, kana or
+// hangul, the single characters add to the scores of the first 1000 documents found, each as a word
+// whose statistics are taken from those. A score compares hits of one answer, not of two. Scores are
+// rounded to six decimals and equal ones are ordered by key, so the order is total and pages follow on
+// from each other as long as the index does not change.
 //
 // POST /search/text
 func (s *Server) handleSearchTextRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

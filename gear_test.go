@@ -472,7 +472,19 @@ var rejected = []struct {
 	name, path string
 	body       any
 }{
-	{"no index named", "/search/text", map[string]any{}},
+	{"no index named", "/search/text", map[string]any{"query": map[string]any{"text": "a"}, "filter": map[string]any{"all": []any{}}}},
+	{"no filter", "/search/text", map[string]any{"index": "a", "query": map[string]any{"text": "a"}}},
+	{"no filter for vectors", "/search/vectors", map[string]any{"index": "a", "vector": map[string]any{"model": "m", "values": []any{1}}}},
+	{"no filter for completions", "/search/complete", map[string]any{"index": "a", "text": "a"}},
+	{"a name that is none", "/indexes/drop", map[string]any{"index": "a; DROP TABLE generation"}},
+	{"a limit too high", "/search/text", map[string]any{"index": "a", "query": map[string]any{"text": "a"}, "filter": map[string]any{"all": []any{}}, "limit": 101}},
+	{"settings without a language", "/indexes/create", map[string]any{"index": "a", "settings": map[string]any{"languages": []any{}, "text_fields": []any{"t"}}}},
+	{"no language tag", "/indexes/create", map[string]any{"index": "a", "settings": map[string]any{"languages": []any{"english language"}, "text_fields": []any{"t"}}}},
+	{"a text field twice", "/indexes/create", map[string]any{"index": "a", "settings": map[string]any{"languages": []any{"en"}, "text_fields": []any{"t", "t"}}}},
+	{"a facet of numbers", "/indexes/create", map[string]any{"index": "a", "settings": map[string]any{
+		"languages": []any{"en"}, "text_fields": []any{"t"}, "filter_fields": []any{map[string]any{"name": "n", "type": "number", "facet": true}},
+	}}},
+	{"nothing to delete", "/documents/delete", map[string]any{"index": "a"}},
 }
 
 func TestRejectedRequests(t *testing.T) {

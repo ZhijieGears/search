@@ -6,8 +6,6 @@ import (
 	"math"
 	"slices"
 	"strings"
-	"unicode"
-	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -70,16 +68,4 @@ func (q *textQuery) rerank(ctx context.Context, tx pgx.Tx, hits []textHit, mean 
 }
 
 // beginning counts the terms that begin with the character: every place of it in the text is the beginning of one.
-func beginning(terms, character string) int {
-	n := 0
-	for search := " " + character; ; {
-		i := strings.Index(terms, search)
-		if i < 0 {
-			return n
-		}
-		terms = terms[i+len(search):]
-		if r, _ := utf8.DecodeRuneInString(terms); !unicode.Is(unicode.M, r) {
-			n++
-		}
-	}
-}
+func beginning(terms, character string) int { return strings.Count(terms, " "+character) }

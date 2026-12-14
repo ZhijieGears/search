@@ -84,16 +84,13 @@ func (v *variants) of(i int) []string {
 func (v *variants) characters() [][]string {
 	var out [][]string
 	for i, t := range v.tokens {
-		if !t.pairs {
-			continue
-		}
 		var ways []string
 		for _, l := range v.byLanguage {
-			if c, _ := character(t, l[i]); !slices.Contains(ways, c) {
+			if c, ok := character(t, l[i]); ok && !slices.Contains(ways, c) {
 				ways = append(ways, c)
 			}
 		}
-		if len(out) < maxWords && !slices.ContainsFunc(out, func(o []string) bool { return slices.Equal(o, ways) }) {
+		if ways != nil && len(out) < maxWords && !slices.ContainsFunc(out, func(o []string) bool { return slices.Equal(o, ways) }) {
 			out = append(out, ways)
 		}
 	}
@@ -135,7 +132,7 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 		return nil, err
 	}
 	for i, t := range v.tokens {
-		w := word{terms: v.of(i), required: q.Match.Value == gen.TextQueryMatchAll, single: t.alone}
+		w := word{terms: v.of(i), required: q.Match.Value == gen.TextQueryMatchAll, single: t.alone && t.script != scriptSEA}
 		if t.script == "Latn" && slices.Contains(languages, "de") {
 			w.terms = append(w.terms, a.umlauts(t)...)
 		}
@@ -167,8 +164,8 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 			return nil, err
 		}
 		for i := range v.tokens {
-			w := word{terms: v.of(i), phraseOnly: true, single: v.tokens[i].alone}
-			if w.single {
+			w := word{terms: v.of(i), phraseOnly: true, single: v.tokens[i].alone && v.tokens[i].script != scriptSEA}
+			if v.tokens[i].alone {
 				w.prefixes = w.terms
 			}
 			add(w)
