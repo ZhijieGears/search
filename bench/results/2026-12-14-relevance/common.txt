@@ -1,0 +1,3 @@
+# The same collection (de) before and after common words stopped finding documents (searchText of contract/openapi.yaml). The machine was busy with other programs; the times show only the order of size.
+before: 自己写	nDCG@10 0.1717	R@100 0.6436	(not a measurement: loaded in 21 s, query median 321.6 ms, 95% 647.7 ms)
+after:  自己写	nDCG@10 0.1732	R@100 0.6470	(not a measurement: loaded in 27 s, query median 84.2 ms, 95% 162.8 ms)

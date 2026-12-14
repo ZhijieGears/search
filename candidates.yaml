@@ -44,7 +44,7 @@ functions:
     - part: 全文检索、相关性与分面
       status: 进行中
       note: >-
-        searchText 的查找、计数与排序：任一词或全部词、短语、排除、词首、错字、按字段加权、过滤、总数、分面、分页。词放在一个 tsvector 列的 GIN 索引里（每个词一项，词频到 2、3…128 各多一项），所以 BM25F 的分只读索引就能算；过滤出的文档先成一张表，词频、文档数、平均长度都只从它算：结果与“索引里只有看得见的文档”完全一样（behavior_test.go 用 30 个随机过滤、每个 5 组请求逐字节比对过），隐藏的文档不改变任何总数、分面、分数。
+        searchText 的查找、计数与排序：任一词或全部词、短语、排除、词首、错字、按字段加权、过滤、总数、分面、分页。词放在一个 tsvector 列的 GIN 索引里（每个词一项，词频到 2、3…128 各多一项），所以 BM25F 的分只读索引就能算；过滤出的文档先成一张表，词频、文档数、平均长度都只从它算：结果与“索引里只有看得见的文档”完全一样（behavior_test.go 用 30 个随机过滤、每个 5 组请求逐字节比对过），隐藏的文档不改变任何总数、分面、分数。常见词（超过看得见的 1/5 且超过 1000 篇）有更少见的词在时不单独找文档，只在前 1000 篇里加分：德文的 7.1 万段上一次查询的中位数从约 320 ms 降到约 84 ms，nDCG@10 从 0.1717 到 0.1732（机器不空，只作方向）。
         用例由 tests/make 的参照写法逐篇算出（BM25F、过滤、短语、分面）；计时的 70 个是其中不带错字、高亮与原文的 40 个，加上 bench/cases/large.go 在两万篇、Zipf 分布的词上生成的 30 个（总数与分面逐篇数出）。比对只看找到哪些、各有多少；排得好不好由评测集说（README 的“相关性”）。
         量的时候只读不写，dbtest 的服务端关了落盘也不影响；第一次跑会建好两万篇的库并留着，约半分钟，在计时之外
       refs:
@@ -126,7 +126,7 @@ functions:
         sources: [pkg.go.dev, crates.io, PyPI, Maven Central, npm, GitHub, OSV, PostgreSQL 的扩展目录, kb知识库]
       candidates:
         - {own: true, lang: go, uses: [pgvector 1.0.0 的 HNSW 与迭代扫描], cases: 45/45}
-        - {name: "pgvector 的 IVFFlat", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured], fit: {extras: "建得快、索引小", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, why: "要在有代表性的数据之后才能建，数据分布变了要重建，空索引开始逐批写入的用法用不了；默认的列表数读得少，带过滤时漏得多，要读 20 个列表里的 16 个用例才全过"}
+        - {name: "pgvector 的 IVFFlat", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured], fit: {extras: "建得快、索引小", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, why: "要在有代表性的数据之后才能建，数据分布变了要重建，空索引开始逐批写入的用法用不了；带窄的过滤时同样要改成逐个比较才不漏（只靠列表、默认读 4 个时 45 个用例过 39 个），宽的过滤要读一半的列表"}
         - {name: "pgvector 逐个比较", project: https://github.com/pgvector/pgvector, version: "1.0.0", lang: c_cpp, license: "PostgreSQL", roles: [measured, reference], fit: {extras: "none", released: "2026-12-08", commits: 425, license_use: project, deploy: "与所选的同一个扩展", vulns: "none"}, cases: 45/45, why: "就是所选实现在过滤放过得少时用的那一半；放过的多时每次都比较全部"}
         - {name: "pgvectorscale", project: https://github.com/timescale/pgvectorscale, version: "0.9.1", lang: rust, license: "PostgreSQL", fit: {extras: "磁盘上的图（StreamingDiskANN）、二值量化", released: "2026-09-04", commits: 16, license_use: project, deploy: "数据库的扩展，在 pgvector 之外再装一个", vulns: "none"}, out: deploy, why: "客户的数据库上只能假定有 pgvector；按标签过滤要标签是一小组整数，几千个权限范围放不进。一个索引几千万个向量、内存放不下图时值得再比"}
         - {name: "VectorChord", project: https://github.com/supervc-stack/VectorChord, version: "1.1.1", lang: rust, license: "AGPL-3.0 OR Elastic-2.0", fit: {extras: "RaBitQ 量化的 IVF，亿级", released: "2026-02-28", commits: 37, license_use: none, deploy: "要装扩展、写进 shared_preload_libraries 并重启数据库", vulns: "none"}, out: license, why: "两种许可都不能用于随项目交付的产品"}
