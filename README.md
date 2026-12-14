@@ -8,6 +8,7 @@
 - 要靠构建标签才编进来的部分（默认不该编进来的：要专利许可的编解码，例如 image 的 `heic`；要 C 库的）：标签写进 `gear.yaml` 的 `build_tags`。用例里写 `without: {<标签>: {<字段>: <没编进它时的期望值>, …}}`，值为 `null` 的字段那时不出现；带这个标签编译的测试文件里写 `func init() { casejson.Built["<标签>"] = true }`。`gear_test.go` 与 `bench/cases` 读用例时按这次编进了哪些换上对应的期望值。gearcheck 核对代码里用到的标签（`//go:build` 与 `casejson.Built` 的键）正是 `build_tags` 声明的，并对每个标签多跑一轮 lint 与测试（devkit 的 README），Gear 自己不写再跑一遍测试的代码；标签要 C 库时，`ci.yml` 给 `go-gear.yml` 加 `apt-packages: <Ubuntu 包名>`。
 - `tests/make/`：程序生成的用例的生成器与参照实现，一个 Go 的 `main` 包：`go run ./tests/make <目录>` 把它生成的文件按在 `tests/` 下的相对路径（`cases/<操作>.json`、`sources/…`）写进那个目录；`TestGeneratedCasesAreCurrent` 重新生成、逐字节比提交的文件，CI 里随测试一起跑；它不能导入被测的实现（模块里只许 `internal/casejson`），否则写进去的是实现回显。改了生成器后跑 `go run ./tests/make tests` 再提交。没有 `tests/make/` 时这项不跑。
 - 加载单位（数据包、原始文件、模型与从代码或数据建出来的东西）在 `New` 里登记进 `gearkit.Units`，默认启动时加载，配置的 `lazy` 改成第一次用到时（只由项目选）。测试在启动时加载的方式下跑全部用例；懒加载只验证两件事（launchpad `gears/README.md` 2.5 节）：`gear_test.go` 的 `unitCase` 给每个单位指定一条用到它的用例（文件与 `note`），`TestLazyUnitsLoadOnFirstUse` 在全懒的 Gear 上跑它，再让 8 个请求同时第一次用到它；CI 带 `-race`（`ci.yml` 的 `race: true`）。数据包与原始文件的构建程序在 `data/`：`go run ./data/build`（用法见 gearkit 的 README）。
+- 有状态的用例：`fixture` 是许多用例共用、谁也不改的库（`tests/fixtures/<名字>.json` 的 `steps`），`given` 是这一个用例先做的几步；`casejson.Setup` 做它们，`request` 再发出。索引的名字由用例自己起，互不相撞，全部用例在一个库里跑。
 - 要存数据的 Gear（launchpad `gears/README.md` 2.2 节；接口见 gearkit 的 README“存的数据”）加这几处，不存的不写：`gear.yaml` 的 `database: {postgres: 16, extensions: […]}`；`migrations/` 下的 SQL 文件，`gear.go` 用 `//go:embed migrations/*.sql` 导出 `var Migrations embed.FS`，`New` 用 `database.Open` 打开 `Config.Database`；`cmd/gear-search/main.go` 的 `gearkit.Gear` 加 `Databases`；`gear_test.go` 的每个 Gear 用 `dbtest.New` 给自己的库，`bench/load` 与 `bench/` 里的程序用 `dbtest.Create`。
 - 测试用发布了的数据包，不在每次运行时重建数据或重新生成表：要从代码或来源建出来的，缓存在临时目录之外、以输入的哈希为键；生成的文件是不是最新的，只在 `TestGeneratedCasesAreCurrent` 里比一次（calendar 的整套测试由此从 28.9 s 降到 1.8 s）。
 - 比较分配次数的测试在 `-race` 下数不准（竞态检测时 `sync.Pool` 随机丢掉放回的对象）：这项比较放进一对文件，`//go:build !race` 的那份比，`//go:build race` 的那份只跳过这一项，其余照常跑。
@@ -19,7 +20,40 @@
 - 全文加向量的混合检索
 - 自动补全与联想
 
-每个功能做到了哪一步、依据哪些标准与法规、五类候选找到了什么、比过哪些、选了哪个：[`candidates.yaml`](candidates.yaml)（写法见 devkit 的 README）。
+每个功能做到了哪一步、依据哪些标准与论文、五类候选找到了什么、比过哪些、选了哪个：[`candidates.yaml`](candidates.yaml)（写法见 devkit 的 README）。
+
+## 做什么
+
+只检索调用方交给它的文档。一个库里可以有许多互不相干的索引，每个在建立时定下语言、文本字段、过滤字段与向量（模型、维度、距离）。
+
+| 操作 | 做什么 |
+| --- | --- |
+| `createIndex`、`listIndexes`、`dropIndex` | 建、看、删索引 |
+| `putDocuments`、`putVectors` | 放入或替换文档（文本、过滤字段的值、向量、补全项、引用）；给已有的文档补向量。同样的文档再放一次什么都不变 |
+| `deleteDocuments`、`listDocuments` | 按键或按引用（一个文件、一个人）删；列出键，用来和来源核对、找缺向量的文档 |
+| `startRebuild`、`advanceRebuild`、`switchIndex`、`cancelRebuild` | 换语言、字段或嵌入模型：在旁边重建，边建边照常检索与写入，建好再换过去 |
+| `searchText` | 全文检索：任一词或全部词、短语、排除、词首、错字、字段加权，带总数、分面、高亮、分页 |
+| `searchVectors` | 向量近邻：图或逐个比较，回答说明是哪一种 |
+| `searchHybrid` | 两者融合：按名次（默认）或按分数 |
+| `complete` | 边输入边补全，中文可打拼音与首字母 |
+
+- **权限**：每个检索都必须带 `filter`（字段上的条件，可用与、或、非组合，一次最多 5 万个值），漏了就是错误；放行全部要明写 `{"all": []}`。回答与“一个只有看得见的文档的索引”给的完全一样：总数、分面、高亮、补全，连分数用的词频都只来自看得见的文档，所以从分数也推不出隐藏的文档。索引里存文档的属性（属于哪个部门、谁能看），由调用方按用户算出条件。
+- **可能存了个人信息**：文档带 `references`，launchpad 按单据或按人删除时用 `deleteDocuments` 的 `references`；删后各张表里什么都不留（`TestDeletingAPersonLeavesNothingBehind` 逐表查过），替换文档时旧的词也一起走。数据库自己的空闲页要等 VACUUM，与 launchpad 的表一样。
+- **向量由调用方给**，带上嵌入模型与版本的名字；查询的向量与索引的模型不同是错误，不会混着比。
+- **不做的**：推荐、重排序（textpair）、分块（chunk）、同义词改写（lexical）、平台自己单据的检索；停用词表（BM25 自己压低常见词）；德语合成词的拆分；拼音全拼与首字母混打（`bjdaxue`）；按文档合并同一文件的几块。
+
+## 怎样做的
+
+- **表**：每个索引的每一次建立（generation）有自己的一组表 `doc_<n>`、`word_<n>`、`body_<n>`、`completion_<n>`、`vector_<n>`（[`migrations/00001_indexes.sql`](migrations/00001_indexes.sql)）。各索引的维度、距离、统计互不影响，换过去是改一行，旧的整组表直接删掉，不留碎片。
+  - 运行的角色只能读写行，不能建表，所以建表、清 GIN 的待合并列表与删表由迁移建的三个 `SECURITY DEFINER` 函数做；它们只收数字与一个固定的词，`search_path` 写死，schema 只有这个 Gear 的角色能用。
+- **词**：以空格分词的文字按 UAX #29 切词，归一（NFKC、大小写、重音），19 种语言再取 Snowball 词干；中、日、韩、泰、老挝、高棉、缅甸文每两个相邻的字成一对，中文先转简体。词的语言看文档的 `language` 与索引的 `languages`。
+- **排序**：一个 `tsvector` 列的 GIN 索引，每个词在每个字段一项，词频每到 2、3…8、10、12、16、24、32、64、128 多一项；查询用它数出每篇每个词的次数，和过滤出的文档连接后算 BM25F。查询里有汉字、假名、谚文时，再在前 1000 篇里加上单字的分。
+- **换分析**：分析的写法有版本号，存在索引里；新版本的 Gear 改了它，旧索引照样能用、`outdated` 为真，`startRebuild` 重建（文档的原文都在，不用调用方重发；只有换嵌入模型要重发向量）。
+- **lexical**：只用它的繁转简与拼音（数据包 `opencc`、`pinyin`），只有 `languages` 里有中文时才调；它别的加载单位用配置 `needs.lexical.lazy` 留到第一次用（例如 `["jieba-*", "ipadic-*", "lingua", "collation", "dates"]`），省下常驻内存。
+
+## 相关性
+
+RELEVANCE
 
 ## 候选与选择
 

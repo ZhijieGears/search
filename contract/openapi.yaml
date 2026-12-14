@@ -319,7 +319,8 @@ components:
   schemas:
     Name:
       type: string
-      pattern: '^[a-z][a-z0-9_-]{0,62}$'
+      maxLength: 63
+      pattern: '^[a-z][a-z0-9_-]*$'
     Key:
       type: string
       minLength: 1

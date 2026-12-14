@@ -8,21 +8,28 @@ import (
 )
 
 // Words and their stems from the sample vocabulary of https://snowballstem.org/algorithms/english/stemmer.html.
-var stems = [][2]string{
-	{"consign", "consign"},
-	{"consigned", "consign"}, {"consigning", "consign"}, {"consignment", "consign"}, {"consist", "consist"}, {"consisted", "consist"},
-	{"consistency", "consist"}, {"consistent", "consist"}, {"consistently", "consist"}, {"consisting", "consist"}, {"consists", "consist"},
-	{"consolation", "consol"}, {"consolations", "consol"}, {"consolatory", "consolatori"}, {"console", "consol"}, {"consoled", "consol"},
-	{"conspicuous", "conspicu"}, {"conspicuously", "conspicu"}, {"conspiracy", "conspiraci"}, {"conspirator", "conspir"}, {"conspired", "conspir"}, {"conspiring", "conspir"},
-	{"constable", "constabl"}, {"constables", "constabl"}, {"constance", "constanc"}, {"constancy", "constanc"}, {"constant", "constant"},
-	{"knack", "knack"}, {"knave", "knave"}, {"knaves", "knave"}, {"knavish", "knavish"}, {"kneaded", "knead"}, {"kneading", "knead"}, {"knee", "knee"},
-	{"kneel", "kneel"}, {"kneeled", "kneel"}, {"kneeling", "kneel"}, {"kneels", "kneel"}, {"knees", "knee"}, {"knell", "knell"}, {"knew", "knew"}, {"knick", "knick"},
-	{"knif", "knif"}, {"knife", "knife"}, {"knight", "knight"}, {"knightly", "knight"}, {"knights", "knight"}, {"knit", "knit"}, {"knits", "knit"}, {"knitted", "knit"},
-	{"knitting", "knit"}, {"knives", "knive"}, {"knob", "knob"}, {"knobs", "knob"}, {"knock", "knock"}, {"knocked", "knock"}, {"knocker", "knocker"}, {"knocking", "knock"},
+const vocabulary = "consign=consign consigned=consign consigning=consign consignment=consign consist=consist " +
+	"consisted=consist consistency=consist consistent=consist consistently=consist consisting=consist " +
+	"consists=consist consolation=consol consolations=consol consolatory=consolatori console=consol " +
+	"consoled=consol conspicuous=conspicu conspicuously=conspicu conspiracy=conspiraci conspirator=conspir " +
+	"conspired=conspir conspiring=conspir constable=constabl constables=constabl constance=constanc " +
+	"constancy=constanc constant=constant knack=knack knave=knave knaves=knave knavish=knavish kneaded=knead " +
+	"kneading=knead knee=knee kneel=kneel kneeled=kneel kneeling=kneel kneels=kneel knees=knee knell=knell " +
+	"knew=knew knick=knick knif=knif knife=knife knight=knight knightly=knight knights=knight knit=knit " +
+	"knits=knit knitted=knit knitting=knit knives=knive knob=knob knobs=knob knock=knock knocked=knock " +
+	"knocker=knocker knocking=knock"
+
+func stems() [][2]string {
+	var out [][2]string
+	for _, w := range strings.Fields(vocabulary) {
+		word, stem, _ := strings.Cut(w, "=")
+		out = append(out, [2]string{word, stem})
+	}
+	return out
 }
 
 func stemOf(word string) string {
-	for _, s := range stems {
+	for _, s := range stems() {
 		if s[0] == word {
 			return s[1]
 		}
@@ -36,7 +43,7 @@ func sentence(d *dice, words int) []piece {
 		if i > 0 {
 			out = append(out, piece{text: pick(d, []string{" ", " ", " ", ", ", ". ", "\n", " – "})})
 		}
-		w := pick(d, stems[:])
+		w := pick(d, stems())
 		surface := w[0]
 		switch d.roll(6) {
 		case 0:

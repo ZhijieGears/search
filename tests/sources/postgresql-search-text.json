@@ -1,0 +1,1011 @@
+{
+ "entries": [
+  {
+   "facets": [],
+   "keys": [
+    "book-05",
+    "book-08",
+    "book-12",
+    "book-16",
+    "book-19",
+    "book-27",
+    "book-40",
+    "book-59",
+    "book-60",
+    "book-65"
+   ],
+   "note": "a word twice counts once",
+   "total": 38
+  },
+  {
+   "facets": [],
+   "keys": [],
+   "note": "a word no document has",
+   "total": 0
+  },
+  {
+   "facets": [],
+   "keys": [],
+   "note": "no word at all",
+   "total": 0
+  },
+  {
+   "facets": [],
+   "keys": [],
+   "note": "every word, one of them nowhere",
+   "total": 0
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-00",
+    "book-03",
+    "book-15",
+    "book-25",
+    "book-76"
+   ],
+   "note": "phrase 1 beside a word",
+   "total": 5
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-13",
+    "book-24",
+    "book-31",
+    "book-38",
+    "book-39",
+    "book-40",
+    "book-45",
+    "book-53",
+    "book-54",
+    "book-62"
+   ],
+   "note": "phrase 1 left out",
+   "total": 56
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-11",
+    "book-33",
+    "book-37",
+    "book-46",
+    "book-58",
+    "book-76"
+   ],
+   "note": "phrase 2 beside a word",
+   "total": 6
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-12",
+    "book-18",
+    "book-24",
+    "book-32",
+    "book-38",
+    "book-40",
+    "book-45",
+    "book-54",
+    "book-62",
+    "book-78"
+   ],
+   "note": "phrase 2 left out",
+   "total": 54
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-14",
+    "book-31",
+    "book-44",
+    "book-53",
+    "book-71"
+   ],
+   "note": "phrase 4 beside a word",
+   "total": 5
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-07",
+    "book-13",
+    "book-24",
+    "book-36",
+    "book-38",
+    "book-39",
+    "book-40",
+    "book-45",
+    "book-54",
+    "book-62"
+   ],
+   "note": "phrase 4 left out",
+   "total": 55
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-25"
+   ],
+   "note": "phrase 6 beside a word",
+   "total": 1
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-07",
+    "book-10",
+    "book-11",
+    "book-15",
+    "book-28",
+    "book-31",
+    "book-38",
+    "book-45",
+    "book-53",
+    "book-54"
+   ],
+   "note": "phrase 6 left out",
+   "total": 59
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-09",
+    "book-26",
+    "book-31",
+    "book-39",
+    "book-49",
+    "book-53",
+    "book-62",
+    "book-64"
+   ],
+   "note": "words left out",
+   "total": 8
+  },
+  {
+   "facets": [],
+   "keys": [],
+   "note": "a letter wrong without typos",
+   "total": 0
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": []
+    }
+   ],
+   "keys": [],
+   "note": "filter: nothing let through",
+   "total": 0
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": []
+    }
+   ],
+   "keys": [],
+   "note": "filter: a field with no value allowed",
+   "total": 0
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 8
+      },
+      {
+       "value": "b",
+       "count": 7
+      },
+      {
+       "value": "c",
+       "count": 7
+      },
+      {
+       "value": "d:e",
+       "count": 5
+      },
+      {
+       "value": "f f",
+       "count": 5
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-03",
+    "book-07",
+    "book-24",
+    "book-28",
+    "book-30",
+    "book-45",
+    "book-53",
+    "book-59",
+    "book-64",
+    "book-71"
+   ],
+   "note": "filter: one value",
+   "total": 16
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 17
+      },
+      {
+       "value": "b",
+       "count": 16
+      },
+      {
+       "value": "c",
+       "count": 12
+      },
+      {
+       "value": "f f",
+       "count": 9
+      },
+      {
+       "value": "d:e",
+       "count": 8
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-07",
+    "book-25",
+    "book-33",
+    "book-34",
+    "book-40",
+    "book-45",
+    "book-53",
+    "book-64",
+    "book-71",
+    "book-73"
+   ],
+   "note": "filter: one of several values",
+   "total": 34
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 17
+      },
+      {
+       "value": "b",
+       "count": 16
+      },
+      {
+       "value": "c",
+       "count": 12
+      },
+      {
+       "value": "f f",
+       "count": 9
+      },
+      {
+       "value": "d:e",
+       "count": 8
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-07",
+    "book-25",
+    "book-33",
+    "book-34",
+    "book-40",
+    "book-45",
+    "book-53",
+    "book-64",
+    "book-71",
+    "book-73"
+   ],
+   "note": "filter: more values than are compared one by one",
+   "total": 34
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": []
+    }
+   ],
+   "keys": [],
+   "note": "filter: many values none of which is there",
+   "total": 0
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "d:e",
+       "count": 24
+      },
+      {
+       "value": "a",
+       "count": 18
+      },
+      {
+       "value": "b",
+       "count": 16
+      },
+      {
+       "value": "f f",
+       "count": 16
+      },
+      {
+       "value": "c",
+       "count": 13
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-07",
+    "book-14",
+    "book-25",
+    "book-29",
+    "book-33",
+    "book-39",
+    "book-49",
+    "book-53",
+    "book-64",
+    "book-79"
+   ],
+   "note": "filter: values with the separator of the tags",
+   "total": 36
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": []
+    }
+   ],
+   "keys": [],
+   "note": "filter: a value that is the beginning of another",
+   "total": 0
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 16
+      },
+      {
+       "value": "d:e",
+       "count": 8
+      },
+      {
+       "value": "b",
+       "count": 6
+      },
+      {
+       "value": "c",
+       "count": 5
+      },
+      {
+       "value": "f f",
+       "count": 1
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-07",
+    "book-17",
+    "book-20",
+    "book-27",
+    "book-40",
+    "book-64",
+    "book-65",
+    "book-70",
+    "book-71",
+    "book-77"
+   ],
+   "note": "filter: all of several conditions",
+   "total": 16
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 33
+      },
+      {
+       "value": "b",
+       "count": 30
+      },
+      {
+       "value": "c",
+       "count": 16
+      },
+      {
+       "value": "d:e",
+       "count": 15
+      },
+      {
+       "value": "f f",
+       "count": 15
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-07",
+    "book-14",
+    "book-19",
+    "book-27",
+    "book-29",
+    "book-33",
+    "book-39",
+    "book-40",
+    "book-45",
+    "book-53"
+   ],
+   "note": "filter: any of several conditions",
+   "total": 54
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 12
+      },
+      {
+       "value": "b",
+       "count": 7
+      },
+      {
+       "value": "d:e",
+       "count": 6
+      },
+      {
+       "value": "f f",
+       "count": 5
+      },
+      {
+       "value": "c",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-05",
+    "book-19",
+    "book-27",
+    "book-39",
+    "book-42",
+    "book-45",
+    "book-49",
+    "book-67",
+    "book-76",
+    "book-79"
+   ],
+   "note": "filter: conditions in each other",
+   "total": 20
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "d:e",
+       "count": 9
+      },
+      {
+       "value": "c",
+       "count": 7
+      },
+      {
+       "value": "f f",
+       "count": 1
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-00",
+    "book-25",
+    "book-26",
+    "book-30",
+    "book-44",
+    "book-45",
+    "book-46",
+    "book-49",
+    "book-55",
+    "book-61"
+   ],
+   "note": "filter: not",
+   "total": 21
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 33
+      },
+      {
+       "value": "b",
+       "count": 30
+      },
+      {
+       "value": "d:e",
+       "count": 24
+      },
+      {
+       "value": "c",
+       "count": 22
+      },
+      {
+       "value": "f f",
+       "count": 16
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-07",
+    "book-14",
+    "book-19",
+    "book-25",
+    "book-29",
+    "book-33",
+    "book-39",
+    "book-40",
+    "book-49",
+    "book-53"
+   ],
+   "note": "filter: has a value",
+   "total": 65
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": []
+    }
+   ],
+   "keys": [
+    "book-02",
+    "book-23",
+    "book-37",
+    "book-45",
+    "book-46",
+    "book-48",
+    "book-55"
+   ],
+   "note": "filter: has no value",
+   "total": 7
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 18
+      },
+      {
+       "value": "b",
+       "count": 15
+      },
+      {
+       "value": "c",
+       "count": 15
+      },
+      {
+       "value": "d:e",
+       "count": 12
+      },
+      {
+       "value": "f f",
+       "count": 9
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-14",
+    "book-25",
+    "book-34",
+    "book-49",
+    "book-53",
+    "book-55",
+    "book-64",
+    "book-70",
+    "book-73",
+    "book-79"
+   ],
+   "note": "filter: numbers from",
+   "total": 35
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 9
+      },
+      {
+       "value": "b",
+       "count": 9
+      },
+      {
+       "value": "d:e",
+       "count": 5
+      },
+      {
+       "value": "f f",
+       "count": 4
+      },
+      {
+       "value": "c",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-04",
+    "book-19",
+    "book-20",
+    "book-26",
+    "book-27",
+    "book-29",
+    "book-39",
+    "book-40",
+    "book-46",
+    "book-76"
+   ],
+   "note": "filter: numbers to, which is left out",
+   "total": 19
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 21
+      },
+      {
+       "value": "b",
+       "count": 17
+      },
+      {
+       "value": "d:e",
+       "count": 13
+      },
+      {
+       "value": "c",
+       "count": 10
+      },
+      {
+       "value": "f f",
+       "count": 10
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-19",
+    "book-25",
+    "book-27",
+    "book-29",
+    "book-39",
+    "book-40",
+    "book-49",
+    "book-53",
+    "book-55",
+    "book-64"
+   ],
+   "note": "filter: numbers in a range",
+   "total": 41
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "b",
+       "count": 13
+      },
+      {
+       "value": "d:e",
+       "count": 12
+      },
+      {
+       "value": "a",
+       "count": 11
+      },
+      {
+       "value": "c",
+       "count": 11
+      },
+      {
+       "value": "f f",
+       "count": 5
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-00",
+    "book-07",
+    "book-19",
+    "book-33",
+    "book-34",
+    "book-39",
+    "book-44",
+    "book-45",
+    "book-71",
+    "book-77"
+   ],
+   "note": "filter: not in a range of numbers, or without one",
+   "total": 33
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "d:e",
+       "count": 7
+      },
+      {
+       "value": "a",
+       "count": 6
+      },
+      {
+       "value": "b",
+       "count": 6
+      },
+      {
+       "value": "c",
+       "count": 4
+      },
+      {
+       "value": "f f",
+       "count": 3
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-00",
+    "book-05",
+    "book-07",
+    "book-33",
+    "book-44",
+    "book-45",
+    "book-54",
+    "book-63",
+    "book-71",
+    "book-77"
+   ],
+   "note": "filter: has no number",
+   "total": 18
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 12
+      },
+      {
+       "value": "b",
+       "count": 12
+      },
+      {
+       "value": "d:e",
+       "count": 12
+      },
+      {
+       "value": "f f",
+       "count": 7
+      },
+      {
+       "value": "c",
+       "count": 5
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-20",
+    "book-29",
+    "book-39",
+    "book-44",
+    "book-46",
+    "book-53",
+    "book-64",
+    "book-71",
+    "book-73",
+    "book-79"
+   ],
+   "note": "filter: a range of time",
+   "total": 27
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 28
+      },
+      {
+       "value": "b",
+       "count": 24
+      },
+      {
+       "value": "d:e",
+       "count": 19
+      },
+      {
+       "value": "c",
+       "count": 16
+      },
+      {
+       "value": "f f",
+       "count": 13
+      }
+     ]
+    }
+   ],
+   "keys": [
+    "book-07",
+    "book-27",
+    "book-29",
+    "book-33",
+    "book-39",
+    "book-40",
+    "book-45",
+    "book-53",
+    "book-64",
+    "book-71"
+   ],
+   "note": "filter: has a time",
+   "total": 54
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-14",
+    "book-17",
+    "book-21",
+    "book-30",
+    "book-47",
+    "book-55",
+    "book-62",
+    "book-64",
+    "book-72",
+    "book-73"
+   ],
+   "note": "filter: numbers one of",
+   "total": 10
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-20",
+    "book-25",
+    "book-27",
+    "book-34",
+    "book-44",
+    "book-55",
+    "book-64",
+    "book-71",
+    "book-73",
+    "book-79"
+   ],
+   "note": "page 2",
+   "total": 72
+  },
+  {
+   "facets": [],
+   "keys": [
+    "book-08",
+    "book-09",
+    "book-10",
+    "book-12",
+    "book-13",
+    "book-16",
+    "book-21",
+    "book-23",
+    "book-31",
+    "book-32",
+    "book-36",
+    "book-38",
+    "book-43",
+    "book-47",
+    "book-48",
+    "book-50",
+    "book-56",
+    "book-66",
+    "book-69",
+    "book-72",
+    "book-74",
+    "book-75"
+   ],
+   "note": "a page across the end",
+   "total": 72
+  },
+  {
+   "facets": [],
+   "keys": [],
+   "note": "a page beyond the end",
+   "total": 72
+  },
+  {
+   "facets": [
+    {
+     "field": "shelf",
+     "values": [
+      {
+       "value": "a",
+       "count": 33
+      },
+      {
+       "value": "b",
+       "count": 30
+      }
+     ]
+    }
+   ],
+   "keys": [],
+   "note": "only the total and the facets",
+   "total": 72
+  }
+ ],
+ "reference": {
+  "name": "PostgreSQL 全文检索",
+  "runtime": "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5)",
+  "settings": "to_tsvector with the english stemmer and no stop words, title A, body B; bench/adapt/tsrank; keys are those of the page, sorted",
+  "version": "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5)"
+ }
+}

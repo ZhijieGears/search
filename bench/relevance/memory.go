@@ -3,6 +3,8 @@ package main
 import (
 	"context"
 	"math"
+	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"unicode"
@@ -13,9 +15,6 @@ import (
 	"github.com/ZhijieGears/lexical"
 	lexicalgen "github.com/ZhijieGears/lexical/gen"
 	"golang.org/x/text/unicode/norm"
-
-	"os"
-	"path/filepath"
 
 	"github.com/ZhijieGears/search"
 )

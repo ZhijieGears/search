@@ -1,0 +1,502 @@
+{
+ "entries": [
+  {
+   "hits": [
+    {
+     "key": "book-45",
+     "distance": 0.0976779221761338
+    },
+    {
+     "key": "book-52",
+     "distance": 0.16009830623464416
+    },
+    {
+     "key": "book-01",
+     "distance": 0.16183537192328645
+    },
+    {
+     "key": "book-66",
+     "distance": 0.21990639829118752
+    },
+    {
+     "key": "book-34",
+     "distance": 0.2601455795008133
+    },
+    {
+     "key": "book-71",
+     "distance": 0.31529177972940803
+    },
+    {
+     "key": "book-68",
+     "distance": 0.34033013022725433
+    },
+    {
+     "key": "book-19",
+     "distance": 0.34748777488805216
+    },
+    {
+     "key": "book-43",
+     "distance": 0.39280077107911493
+    },
+    {
+     "key": "book-59",
+     "distance": 0.5147213393335822
+    }
+   ],
+   "note": "cosine: everything"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-48",
+     "distance": 0.10638026928715716
+    },
+    {
+     "key": "book-22",
+     "distance": 0.14513760361753636
+    },
+    {
+     "key": "book-25",
+     "distance": 0.24537550524859209
+    },
+    {
+     "key": "book-16",
+     "distance": 0.2715147316749065
+    },
+    {
+     "key": "book-21",
+     "distance": 0.3357990080063842
+    }
+   ],
+   "note": "cosine: under a filter"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-53",
+     "distance": 0.12102575393212323
+    },
+    {
+     "key": "book-12",
+     "distance": 0.19827330821256328
+    },
+    {
+     "key": "book-38",
+     "distance": 0.34715017039400164
+    },
+    {
+     "key": "book-24",
+     "distance": 0.3957106910342738
+    },
+    {
+     "key": "book-10",
+     "distance": 0.420653206439197
+    },
+    {
+     "key": "book-28",
+     "distance": 0.6868593978181546
+    },
+    {
+     "key": "book-71",
+     "distance": 0.7500024045513348
+    },
+    {
+     "key": "book-21",
+     "distance": 0.8523838066452717
+    },
+    {
+     "key": "book-03",
+     "distance": 1.030438204507235
+    },
+    {
+     "key": "book-68",
+     "distance": 1.1204304674015757
+    },
+    {
+     "key": "book-07",
+     "distance": 1.2456953802545236
+    },
+    {
+     "key": "book-35",
+     "distance": 1.2748213734255274
+    },
+    {
+     "key": "book-47",
+     "distance": 1.3679382370019613
+    },
+    {
+     "key": "book-59",
+     "distance": 1.384515398923475
+    },
+    {
+     "key": "book-64",
+     "distance": 1.7417566225828809
+    }
+   ],
+   "note": "cosine: fewer than asked for are let through"
+  },
+  {
+   "hits": [],
+   "note": "cosine: nothing let through"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-20",
+     "distance": 0
+    },
+    {
+     "key": "book-73",
+     "distance": 0.012957167960218618
+    },
+    {
+     "key": "book-00",
+     "distance": 0.10321822309774664
+    },
+    {
+     "key": "book-70",
+     "distance": 0.1435772849967455
+    },
+    {
+     "key": "book-77",
+     "distance": 0.17531139974799814
+    }
+   ],
+   "note": "cosine: not farther than"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-75",
+     "distance": -33.34375
+    },
+    {
+     "key": "book-14",
+     "distance": -20.015625
+    },
+    {
+     "key": "book-07",
+     "distance": -15.578125
+    },
+    {
+     "key": "book-44",
+     "distance": -15.578125
+    },
+    {
+     "key": "book-02",
+     "distance": -14.265625
+    },
+    {
+     "key": "book-47",
+     "distance": -10.875
+    },
+    {
+     "key": "book-33",
+     "distance": -10.203125
+    },
+    {
+     "key": "book-55",
+     "distance": -9.890625
+    },
+    {
+     "key": "book-72",
+     "distance": -9.75
+    },
+    {
+     "key": "book-16",
+     "distance": -8.96875
+    }
+   ],
+   "note": "inner_product: everything"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-07",
+     "distance": -30.484375
+    },
+    {
+     "key": "book-75",
+     "distance": -28.28125
+    },
+    {
+     "key": "book-68",
+     "distance": -23.09375
+    },
+    {
+     "key": "book-03",
+     "distance": -13.046875
+    },
+    {
+     "key": "book-63",
+     "distance": -12.953125
+    }
+   ],
+   "note": "inner_product: under a filter"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-35",
+     "distance": -12.421875
+    },
+    {
+     "key": "book-47",
+     "distance": -12.28125
+    },
+    {
+     "key": "book-64",
+     "distance": -9.6875
+    },
+    {
+     "key": "book-21",
+     "distance": -9.5
+    },
+    {
+     "key": "book-59",
+     "distance": 2.703125
+    },
+    {
+     "key": "book-24",
+     "distance": 2.75
+    },
+    {
+     "key": "book-38",
+     "distance": 3.9375
+    },
+    {
+     "key": "book-10",
+     "distance": 4.796875
+    },
+    {
+     "key": "book-53",
+     "distance": 5.875
+    },
+    {
+     "key": "book-03",
+     "distance": 6.234375
+    },
+    {
+     "key": "book-71",
+     "distance": 7.953125
+    },
+    {
+     "key": "book-28",
+     "distance": 9.84375
+    },
+    {
+     "key": "book-68",
+     "distance": 10.09375
+    },
+    {
+     "key": "book-12",
+     "distance": 11.390625
+    },
+    {
+     "key": "book-07",
+     "distance": 11.484375
+    }
+   ],
+   "note": "inner_product: fewer than asked for are let through"
+  },
+  {
+   "hits": [],
+   "note": "inner_product: nothing let through"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-70",
+     "distance": -14.328125
+    },
+    {
+     "key": "book-73",
+     "distance": -14.203125
+    },
+    {
+     "key": "book-18",
+     "distance": -13.890625
+    },
+    {
+     "key": "book-67",
+     "distance": -13.25
+    },
+    {
+     "key": "book-10",
+     "distance": -12.859375
+    }
+   ],
+   "note": "inner_product: not farther than"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-07",
+     "distance": 2.5890393971509975
+    },
+    {
+     "key": "book-44",
+     "distance": 2.5890393971509975
+    },
+    {
+     "key": "book-03",
+     "distance": 2.6010815058356016
+    },
+    {
+     "key": "book-68",
+     "distance": 2.9869507863371303
+    },
+    {
+     "key": "book-43",
+     "distance": 3.4232659844072884
+    },
+    {
+     "key": "book-71",
+     "distance": 3.6314597615834874
+    },
+    {
+     "key": "book-41",
+     "distance": 3.828348207778389
+    },
+    {
+     "key": "book-76",
+     "distance": 4.058170770186981
+    },
+    {
+     "key": "book-59",
+     "distance": 4.20007440410286
+    },
+    {
+     "key": "book-33",
+     "distance": 4.25
+    }
+   ],
+   "note": "l2: everything"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-63",
+     "distance": 2.4937421679075005
+    },
+    {
+     "key": "book-15",
+     "distance": 3.295356581616017
+    },
+    {
+     "key": "book-16",
+     "distance": 3.7458310159429242
+    },
+    {
+     "key": "book-33",
+     "distance": 3.881043674065006
+    },
+    {
+     "key": "book-68",
+     "distance": 4.259181259350205
+    }
+   ],
+   "note": "l2: under a filter"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-10",
+     "distance": 4.440579917082903
+    },
+    {
+     "key": "book-38",
+     "distance": 4.973366566019441
+    },
+    {
+     "key": "book-35",
+     "distance": 5.353153276340964
+    },
+    {
+     "key": "book-47",
+     "distance": 5.512769267799986
+    },
+    {
+     "key": "book-59",
+     "distance": 5.576177005798866
+    },
+    {
+     "key": "book-71",
+     "distance": 5.588772226527039
+    },
+    {
+     "key": "book-24",
+     "distance": 5.609701418079219
+    },
+    {
+     "key": "book-28",
+     "distance": 5.782516753110189
+    },
+    {
+     "key": "book-64",
+     "distance": 5.886955919658308
+    },
+    {
+     "key": "book-12",
+     "distance": 5.981743057002699
+    },
+    {
+     "key": "book-03",
+     "distance": 5.994789404140899
+    },
+    {
+     "key": "book-53",
+     "distance": 6.397020790961993
+    },
+    {
+     "key": "book-21",
+     "distance": 7.366520549078785
+    },
+    {
+     "key": "book-68",
+     "distance": 7.935285124051939
+    },
+    {
+     "key": "book-07",
+     "distance": 9.027735042633894
+    }
+   ],
+   "note": "l2: fewer than asked for are let through"
+  },
+  {
+   "hits": [],
+   "note": "l2: nothing let through"
+  },
+  {
+   "hits": [
+    {
+     "key": "book-20",
+     "distance": 0
+    },
+    {
+     "key": "book-00",
+     "distance": 1.4252192813739224
+    },
+    {
+     "key": "book-73",
+     "distance": 1.5
+    },
+    {
+     "key": "book-77",
+     "distance": 2.011684617428885
+    },
+    {
+     "key": "book-60",
+     "distance": 2.7613402542968153
+    }
+   ],
+   "note": "l2: not farther than"
+  }
+ ],
+ "reference": {
+  "name": "pgvector 逐个比较",
+  "runtime": "PostgreSQL 18.7 (Debian 18.7-1.pgdg13+5)",
+  "settings": "ORDER BY distance without an index; bench/adapt/exact",
+  "version": "1.0.0"
+ }
+}

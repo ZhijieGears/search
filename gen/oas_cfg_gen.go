@@ -18,7 +18,7 @@ import (
 )
 
 var regexMap = map[string]ogenregex.Regexp{
-	"^[a-z][a-z0-9_-]{0,62}$": ogenregex.MustCompile("^[a-z][a-z0-9_-]{0,62}$"),
+	"^[a-z][a-z0-9_-]*$": ogenregex.MustCompile("^[a-z][a-z0-9_-]*$"),
 }
 var (
 	// Allocate option closure once.
