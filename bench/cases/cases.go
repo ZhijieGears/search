@@ -14,7 +14,21 @@ type Source struct {
 	Generate func() []map[string]any
 }
 
-var Sources = map[string]Source{}
+// The parts that are measured; the names are those of candidates.yaml.
+const (
+	Text    = "全文检索、相关性与分面"
+	Nearest = "向量近邻检索"
+)
+
+var Sources = map[string]Source{
+	// Typos, marked words and what the documents hold are the Gear's own; what is compared is finding and counting.
+	Text: {File: "searchText.json", Select: func(c map[string]any) bool {
+		r, _ := c["request"].(map[string]any)
+		q, _ := r["query"].(map[string]any)
+		return c["fixture"] == "library" && q["typos"] == nil && r["highlight"] == nil && r["include"] == nil
+	}, Generate: wordCases},
+	Nearest: {File: "searchVectors.json", Select: func(c map[string]any) bool { f, _ := c["fixture"].(string); return f != "" }, Generate: vectorCases},
+}
 
 func Of(part string) (Source, error) {
 	s, ok := Sources[part]

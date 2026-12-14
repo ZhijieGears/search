@@ -6,6 +6,10 @@ import (
 
 	"github.com/ZhijieGears/devkit/go/bench"
 
+	"github.com/ZhijieGears/search/bench/adapt/exact"
+	"github.com/ZhijieGears/search/bench/adapt/ivfflat"
+	"github.com/ZhijieGears/search/bench/adapt/own"
+	"github.com/ZhijieGears/search/bench/adapt/tsrank"
 	"github.com/ZhijieGears/search/bench/cases"
 	"github.com/ZhijieGears/search/internal/casejson"
 )
@@ -33,7 +37,17 @@ type Part struct {
 	Check      func(got any, k map[string]any) bool
 }
 
-var Parts []Part
+var Parts = []Part{
+	{Name: cases.Text, Check: checkText, Candidates: []Candidate{
+		{Name: Own, Footprint: "own-text", Prepare: own.PrepareText, Run: own.SearchText},
+		{Name: "PostgreSQL 全文检索", Footprint: "tsrank-text", Prepare: tsrank.Prepare, Run: tsrank.Run},
+	}},
+	{Name: cases.Nearest, Check: checkNearest, Candidates: []Candidate{
+		{Name: Own, Footprint: "own-vectors", Prepare: own.PrepareVectors, Run: own.SearchVectors},
+		{Name: "pgvector 的 IVFFlat", Footprint: "ivfflat-vectors", Prepare: ivfflat.Prepare, Run: ivfflat.Run},
+		{Name: "pgvector 逐个比较", Footprint: "exact-vectors", Prepare: exact.Prepare, Run: exact.Run},
+	}},
+}
 
 func Find(names []string) ([]Part, error) {
 	if len(names) == 0 {

@@ -1,58 +1,42 @@
 package main
 
 import (
+	"context"
 	"fmt"
-	"io"
 	"os"
-	"path/filepath"
-
-	gearkit "github.com/ZhijieGears/gearkit/go"
-	"github.com/ZhijieGears/gearkit/go/datapack"
-	"github.com/ZhijieGears/gearkit/go/datapack/build"
 
 	"github.com/ZhijieGears/devkit/go/bench"
+	gearkit "github.com/ZhijieGears/gearkit/go"
+	"github.com/ZhijieGears/gearkit/go/database/dbtest"
 
 	"github.com/ZhijieGears/search"
-	"github.com/ZhijieGears/search/data"
+	"github.com/ZhijieGears/search/internal/lexdata"
 )
 
 func main() {
-	dir, err := installed()
-	if err != nil {
+	if err := run(); err != nil {
 		fmt.Fprintln(os.Stderr, err)
 		os.Exit(1)
 	}
-	bench.Load(func(lazy bool) (bench.Units, error) {
-		c := gearkit.LoadModes()["eager"]
-		if lazy {
-			c = gearkit.LoadModes()["lazy"]
-		}
-		_, units, err := search.New(dir, c)
-		return units, err
-	})
 }
 
-func installed() (string, error) {
-	cache, err := os.UserCacheDir()
+func run() error {
+	eager, err := lexdata.Config(gearkit.LoadModes()["eager"])
 	if err != nil {
-		return "", err
+		return err
 	}
-	dir := filepath.Join(cache, "gears", "load", "search")
-	if err := os.MkdirAll(dir, 0o755); err != nil {
-		return "", err
-	}
-	if err := datapack.Install(dir, search.Manifest); err != nil {
-		return "", err
-	}
-	m, err := datapack.ParseManifest(search.Manifest)
+	db, drop, err := dbtest.Create(context.Background(), "search", search.Migrations)
 	if err != nil {
-		return "", err
+		return err
 	}
-	for _, p := range m.Provided {
-		csv := filepath.Join("..", "tests", "data", p.Name+".csv")
-		if err := build.Run(search.Manifest, data.Recipes(), []string{"csv", p.Name, csv, dir}, io.Discard); err != nil {
-			return "", fmt.Errorf("the table %s the project provides, from the sample rows %s: %w", p.Name, csv, err)
+	bench.Load(func(lazy bool) (bench.Units, error) {
+		c := eager
+		if lazy {
+			c.Lazy = gearkit.LoadModes()["lazy"].Lazy
 		}
-	}
-	return dir, nil
+		c.Database = db.URL
+		_, units, err := search.New("", c)
+		return units, err
+	})
+	return drop()
 }
