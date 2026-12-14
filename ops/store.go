@@ -14,14 +14,18 @@ import (
 )
 
 type Store struct {
-	pool      *pgxpool.Pool
-	lexical   Lexical
-	ExactUpTo int
+	pool    *pgxpool.Pool
+	lexical Lexical
+	// The tests set these lower, to walk the graph and to have common words with few documents (behavior_test.go checks
+	// both against what contract/openapi.yaml says).
+	ExactUpTo  int
+	CommonFrom int
 }
 
-func NewStore(pool *pgxpool.Pool, lexical Lexical) *Store { return &Store{pool, lexical, exactUpTo} }
+func NewStore(pool *pgxpool.Pool, lexical Lexical) *Store {
+	return &Store{pool: pool, lexical: lexical, ExactUpTo: exactUpTo, CommonFrom: commonFrom}
+}
 
-// generation is one build of an index (migrations/00001_indexes.sql).
 type generation struct {
 	id       int64
 	state    string

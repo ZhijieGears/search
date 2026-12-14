@@ -82,8 +82,9 @@ func wordCases() []map[string]any {
 		for _, f := range filters() {
 			total := 0
 			groups := map[string]int{}
+			finds := finders(docs, has, f, strings.Fields(words))
 			for i := range docs {
-				if lets(f, &docs[i]) && slices.ContainsFunc(strings.Fields(words), func(w string) bool { return has[i][w] }) {
+				if lets(f, &docs[i]) && slices.ContainsFunc(finds, func(w string) bool { return has[i][w] }) {
 					total++
 					for _, g := range docs[i].Groups {
 						groups[g]++
@@ -102,6 +103,28 @@ func wordCases() []map[string]any {
 		}
 	}
 	return out
+}
+
+// finders leaves out the common words (searchText of contract/openapi.yaml).
+func finders(docs []Document, has []map[string]bool, filter any, words []string) []string {
+	seen := 0
+	with := map[string]int{}
+	for i := range docs {
+		if !lets(filter, &docs[i]) {
+			continue
+		}
+		seen++
+		for _, w := range words {
+			if has[i][w] {
+				with[w]++
+			}
+		}
+	}
+	rare := slices.DeleteFunc(slices.Clone(words), func(w string) bool { return with[w] == 0 || with[w] > max(seen/5, 1000) })
+	if len(rare) == 0 {
+		return words
+	}
+	return rare
 }
 
 func VectorDocuments() []Document {

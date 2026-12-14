@@ -27,6 +27,7 @@ type textQuery struct {
 	fields  []int
 	weights []float64
 	with    []string
+	n, mean float64
 }
 
 func (s *Store) textQuery(ctx context.Context, tx pgx.Tx, g *generation, t *gen.TextQuery, f *gen.Filter) (*textQuery, error) {
@@ -57,12 +58,87 @@ func (s *Store) textQuery(ctx context.Context, tx pgx.Tx, g *generation, t *gen.
 		q.fields = append(q.fields, i)
 		weights[i] = w.Weight.Or(1)
 	}
+	q.weights = weights
 	if err := q.settle(ctx, tx, f); err != nil {
 		return nil, err
 	}
-	q.weights = weights
+	if err := q.measure(ctx, tx, f); err != nil {
+		return nil, err
+	}
+	if err := q.sort(ctx, tx, f, s.CommonFrom); err != nil {
+		return nil, err
+	}
 	q.build(where)
 	return q, nil
+}
+
+func (q *textQuery) length(p *query) string {
+	lens := make([]string, len(q.fields))
+	for i, f := range q.fields {
+		lens[i] = fmt.Sprintf("d.lens[%d] * %s::float8", f+1, p.arg(q.weights[f]))
+	}
+	return strings.Join(lens, " + ")
+}
+
+// measure counts the documents let through that have a word at all, and how long they are on average: what the scores
+// of contract/openapi.yaml are relative to.
+func (q *textQuery) measure(ctx context.Context, tx pgx.Tx, f *gen.Filter) error {
+	p := &query{}
+	where, err := p.where(f, &q.g.settings)
+	if err != nil {
+		return err
+	}
+	return tx.QueryRow(ctx, fmt.Sprintf("SELECT count(*)::float8, coalesce(avg(len), 1) FROM (SELECT %s AS len FROM doc_%d d WHERE %s) d WHERE len > 0", q.length(p), q.g.id, where), p.args...).Scan(&q.n, &q.mean)
+}
+
+// Below this many documents let through no word is common (searchText of contract/openapi.yaml).
+const commonFrom = 1000
+
+// sort finds the common words: a question in a natural language has some that most documents have, and reading those for
+// each of them takes longer than everything else (bench/results/2026-12-14-relevance/common.txt).
+func (q *textQuery) sort(ctx context.Context, tx pgx.Tx, f *gen.Filter, from int) error {
+	most := max(int(q.n)/5, from)
+	if int(q.n) <= most {
+		return nil
+	}
+	p := &query{}
+	where, err := p.where(f, &q.g.settings)
+	if err != nil {
+		return err
+	}
+	join := ""
+	if where != "true" {
+		join = fmt.Sprintf(" JOIN doc_%d d ON d.id = w.doc", q.g.id)
+	}
+	var ask lookups
+	for i := range q.parsed.words {
+		terms, prefixes := q.parsed.words[i].counted()
+		ask.ask(i, oneOf(terms, prefixes, q.fields), 0)
+	}
+	rows, err := tx.Query(ctx, fmt.Sprintf("SELECT x.w, (SELECT count(*) FROM (SELECT FROM word_%d w%s WHERE w.words @@ x.q::tsquery AND %s LIMIT %d) y) FROM unnest(%s::int[], %s::text[]) x (w, q)",
+		q.g.id, join, where, most+1, p.arg(ask.w), p.arg(ask.q)), p.args...)
+	if err != nil {
+		return err
+	}
+	var common []int
+	finds := false
+	var i, n int
+	_, err = pgx.ForEachRow(rows, []any{&i, &n}, func() error {
+		w := &q.parsed.words[i]
+		if n > most && !w.required && !w.inPhrase {
+			common = append(common, i)
+		} else if n > 0 {
+			finds = true
+		}
+		return nil
+	})
+	if err != nil || !finds {
+		return err
+	}
+	for _, i := range common {
+		q.parsed.words[i].common = true
+	}
+	return nil
 }
 
 // typos of contract/openapi.yaml: the other terms count only when no document let through has the word itself.
@@ -114,26 +190,23 @@ func (q *textQuery) cte(name, format string, args ...any) {
 
 func (q *textQuery) build(where string) {
 	id := q.g.id
-	lens := make([]string, len(q.fields))
-	for i, f := range q.fields {
-		lens[i] = fmt.Sprintf("d.lens[%d] * %s::float8", f+1, q.arg(q.weights[f]))
-	}
-	length := strings.Join(lens, " + ")
-	q.cte("s", "SELECT count(*)::float8 AS n, avg(len) AS len FROM (SELECT %s AS len FROM doc_%d d WHERE %s) d WHERE len > 0", length, id, where)
+	length := q.length(q.query)
+	n, mean := q.arg(q.n)+"::float8", q.arg(q.mean)+"::float8"
 
 	var asked lookups
 	required := 0
 	for i, w := range q.parsed.words {
+		if w.common {
+			continue
+		}
 		if w.required {
 			required++
 		}
-		if len(w.instead) > 0 {
-			w.terms, w.prefixes = w.instead, nil
-		}
-		if len(w.prefixes)+len(w.instead) > 0 {
-			asked.any(i, w.terms, w.prefixes, q.fields, q.weights)
+		terms, prefixes := w.counted()
+		if len(prefixes)+len(w.instead) > 0 {
+			asked.any(i, terms, prefixes, q.fields, q.weights)
 		} else {
-			asked.count(i, w.terms, q.fields, q.weights)
+			asked.count(i, terms, q.fields, q.weights)
 		}
 	}
 	// OFFSET 0 has PostgreSQL 18.7 answer each question by itself from the index; only then are the documents let through taken
@@ -144,7 +217,7 @@ func (q *textQuery) build(where string) {
 	}
 	q.cte("t", "%s", found(&asked))
 	q.cte("m", "SELECT t.w, t.doc, %s AS len, t.tf FROM (SELECT w, doc, sum(add) AS tf FROM t GROUP BY 1, 2) t JOIN doc_%d d ON d.id = t.doc WHERE %s", length, id, where)
-	q.cte("i", "SELECT m.w, %s AS idf FROM m, s GROUP BY m.w, s.n", inverse("s.n", "count(*)"))
+	q.cte("i", "SELECT w, %s AS idf FROM m GROUP BY w", inverse(n, "count(*)"))
 
 	var narrow []string
 	for k, p := range q.parsed.phrases {
@@ -172,18 +245,14 @@ func (q *textQuery) build(where string) {
 	}
 	// PostgreSQL 18 sums in any order (section 9.21), which changes the last bits; documents that are alike must not be told apart
 	// by them.
-	q.cte("r", "SELECT m.doc, m.len, "+rounded("sum(i.idf * "+saturated("m")+")")+` AS score
-		FROM m JOIN i USING (w) CROSS JOIN s WHERE %s GROUP BY m.doc, m.len%s`, strings.Join(narrow, " AND "), having)
+	q.cte("r", "SELECT m.doc, m.len, "+rounded(fmt.Sprintf("sum(i.idf * %v * m.tf / (m.tf + %v * (%v + %v * m.len / %s)))", k1+1, k1, 1-b, b, mean))+` AS score
+		FROM m JOIN i USING (w) WHERE %s GROUP BY m.doc, m.len%s`, strings.Join(narrow, " AND "), having)
 }
 
 func rounded(score string) string { return "floor(" + score + " * 1e6 + 0.5) / 1e6" }
 
 func inverse(all, with string) string {
 	return fmt.Sprintf("ln(1 + (%s - %s + 0.5) / (%s + 0.5))", all, with, with)
-}
-
-func saturated(of string) string {
-	return fmt.Sprintf("%v * %s.tf / (%s.tf + %v * (%v + %v * %s.len / s.len))", k1+1, of, of, k1, 1-b, b, of)
 }
 
 func (q *textQuery) phrase(name string, p phrase) {
@@ -227,9 +296,10 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 	if len(q.parsed.words) == 0 {
 		return out, nil
 	}
-	parts := []string{`SELECT -1, count(*)::bigint, ''::text COLLATE "C", coalesce((SELECT len FROM s), 0), 0::float8 FROM r`}
+	parts := []string{`SELECT -1, count(*)::bigint, ''::text COLLATE "C", 0::float8, 0::float8 FROM r`}
 	last := offset + limit
-	if len(q.parsed.characters) > 0 {
+	extra := q.extra()
+	if len(extra) > 0 {
 		last = max(last, reranked)
 	}
 	if limit > 0 {
@@ -253,11 +323,10 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 	var n int64
 	var text string
 	var score, length float64
-	mean := 0.0
 	_, err = pgx.ForEachRow(rows, []any{&part, &n, &text, &score, &length}, func() error {
 		switch part {
 		case -1:
-			out.total, mean = n, score
+			out.total = n
 		case 0:
 			out.hits = append(out.hits, textHit{n, gen.Key(text), score, length})
 		default:
@@ -276,7 +345,7 @@ func (q *textQuery) run(ctx context.Context, tx pgx.Tx, offset, limit int, facet
 			return cmp.Or(cmp.Compare(b.Count, a.Count), cmp.Compare(a.Value, b.Value))
 		})
 	}
-	if err := q.rerank(ctx, tx, out.hits[:min(len(out.hits), reranked)], mean); err != nil {
+	if err := q.rerank(ctx, tx, out.hits[:min(len(out.hits), reranked)], extra); err != nil {
 		return nil, err
 	}
 	out.hits = out.hits[min(offset, len(out.hits)):min(offset+limit, len(out.hits))]

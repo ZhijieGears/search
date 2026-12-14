@@ -168,6 +168,7 @@ func answers(t testing.TB, g *Gear, index gen.Name, f gen.Filter, seed uint64) [
 func TestAFilterAnswersLikeAnIndexOfWhatItLetsThrough(t *testing.T) {
 	c, _ := configured(t, gearkit.Config{})
 	g := gear(t, c)
+	g.store.CommonFrom = 15
 	r := rand.New(rand.NewPCG(1, 2))
 	docs := make([]gen.Document, 300)
 	for i := range docs {
@@ -670,6 +671,51 @@ func TestExcerptsAreCutFromTheText(t *testing.T) {
 					end[e.Field] = stop
 				}
 			}
+		}
+	}
+}
+
+// Common words of contract/openapi.yaml: they find nothing beside a rarer word, and count in the first documents found with the
+// statistics of those.
+func TestCommonWordsOnlyAdd(t *testing.T) {
+	c, _ := configured(t, gearkit.Config{})
+	g := gear(t, c)
+	g.store.CommonFrom = 3
+	docs := make([]gen.Document, 10)
+	for i := range docs {
+		text := "the the house"
+		switch i {
+		case 0:
+			text = "the crane stands"
+		case 1:
+			text = "crane stands here"
+		}
+		docs[i] = gen.Document{Key: gen.Key(fmt.Sprint(i)), Texts: []gen.FieldText{{Field: "body", Text: text}}}
+	}
+	fill(t, g, "common", docs)
+	ask := func(q gen.TextQuery) *gen.TextHits {
+		return must[*gen.TextHits](t)(g.SearchText(ctx, &gen.SearchTextRequest{Index: "common", Query: q, Filter: gen.Filter{All: []gen.Filter{}}}))
+	}
+	hits := ask(gen.TextQuery{Text: "the crane"})
+	// Every document has 3 words, so the length changes nothing: a word that occurs once gives its idf (BM25 of
+	// contract/openapi.yaml, 2.2 / (1 + 1.2)). crane is in 2 of 10 documents, the in 1 of the 2 found.
+	crane, the := math.Log(1+8.5/2.5), math.Log(1+1.5/1.5)
+	if hits.Total != 2 || hits.Hits[0].Key != "0" || math.Abs(hits.Hits[0].Score-crane-the) > 1e-6 || math.Abs(hits.Hits[1].Score-crane) > 1e-6 {
+		t.Errorf("%s, want %f and %f", asJSON(t, hits), crane+the, crane)
+	}
+	for _, q := range []struct {
+		query gen.TextQuery
+		total int64
+	}{
+		{gen.TextQuery{Text: "the"}, 9},
+		{gen.TextQuery{Text: "the zebra"}, 9},
+		{gen.TextQuery{Text: "the house"}, 9},
+		{gen.TextQuery{Text: "the crane", Match: gen.NewOptTextQueryMatch(gen.TextQueryMatchAll)}, 1},
+		{gen.TextQuery{Text: "crane", Phrases: []string{"the house"}}, 8},
+		{gen.TextQuery{Text: "crane", Exclude: []string{"the"}}, 1},
+	} {
+		if got := ask(q.query); got.Total != q.total {
+			t.Errorf("%s: %d documents, want %d", asJSON(t, q.query), got.Total, q.total)
 		}
 	}
 }

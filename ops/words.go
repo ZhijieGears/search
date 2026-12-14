@@ -21,7 +21,10 @@ type word struct {
 	instead    []string
 	required   bool
 	single     bool
+	inPhrase   bool
 	phraseOnly bool
+	// common words find no document and count only in the first ones found (searchText of contract/openapi.yaml).
+	common bool
 }
 
 // phrase is a run of terms in each way the languages of the query write it. With open the last one is a character that
@@ -41,6 +44,13 @@ type parsed struct {
 type variants struct {
 	tokens     []token
 	byLanguage [][]string
+}
+
+func (w *word) counted() ([]string, []string) {
+	if len(w.instead) > 0 {
+		return w.instead, nil
+	}
+	return w.terms, w.prefixes
 }
 
 func (a *analyzer) variants(ctx context.Context, ts []token, languages []string) (*variants, error) {
@@ -111,6 +121,7 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 				out.words[i].others = append(out.words[i].others, w.others...)
 				out.words[i].required = out.words[i].required || w.required
 				out.words[i].phraseOnly = out.words[i].phraseOnly && w.phraseOnly
+				out.words[i].inPhrase = out.words[i].inPhrase || w.inPhrase
 				return
 			}
 		}
@@ -162,7 +173,7 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 			return nil, err
 		}
 		for i := range v.tokens {
-			w := word{terms: v.of(i), phraseOnly: true, single: v.tokens[i].alone && v.tokens[i].script != scriptSEA}
+			w := word{terms: v.of(i), phraseOnly: true, inPhrase: true, single: v.tokens[i].alone && v.tokens[i].script != scriptSEA}
 			if v.tokens[i].alone {
 				w.prefixes = w.terms
 			}

@@ -2996,8 +2996,8 @@ type TextQuery struct {
 	// The words to find. Of more than 64 different ones the first 64 count. A query without a word finds
 	// nothing.
 	Text string `json:"text"`
-	// Any: one of the words is enough, and those with more and rarer words come first. all: every word
-	// occurs in the document, in whichever of the fields.
+	// Any: one of the words is enough (but see searchText for common words), and those with more and rarer
+	// words come first. all: every word occurs in the document, in whichever of the fields.
 	Match OptTextQueryMatch `json:"match"`
 	// Each occurs in one field of the document, word after word; their words count for the score as well.
 	Phrases []string `json:"phrases"`
@@ -3095,8 +3095,8 @@ func (s *TextQuery) SetLanguages(val []Language) {
 	s.Languages = val
 }
 
-// Any: one of the words is enough, and those with more and rarer words come first. all: every word
-// occurs in the document, in whichever of the fields.
+// Any: one of the words is enough (but see searchText for common words), and those with more and rarer
+// words come first. all: every word occurs in the document, in whichever of the fields.
 type TextQueryMatch string
 
 const (

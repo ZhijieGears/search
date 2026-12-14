@@ -9,6 +9,7 @@ import (
 	"strings"
 
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgxpool"
 
 	"github.com/ZhijieGears/search/bench/adapt"
 	"github.com/ZhijieGears/search/bench/adapt/store"
@@ -32,8 +33,14 @@ CREATE INDEX ON ranked_%[1]d USING gin (words);
 ANALYZE ranked_%[1]d`
 
 type input struct {
-	sql    string
-	args   []any
+	sql  string
+	args []any
+	// words are those of a query that is one of them, whose common ones do not find documents (searchText of
+	// contract/openapi.yaml); counts gives for each how many documents have it, up to one more than is common.
+	words  []string
+	counts string
+	seen   string
+	filter []any
 	facets []gen.FacetRequest
 	none   bool
 }
@@ -138,7 +145,43 @@ func Prepare(c map[string]any) any {
 			GROUP BY t ORDER BY count(*) DESC, substr(t, 3) COLLATE "C" LIMIT %d)`, i+1, id, place, f.Limit.Or(10))
 	}
 	in.args = a.List
+	if with == " | " && len(parts) == 1 && len(r.Query.Phrases) == 0 {
+		c := &adapt.Args{}
+		where := adapt.Where(c, &r.Filter)
+		in.seen = fmt.Sprintf("SELECT count(*) FROM gear_search.doc_%d d WHERE d.lens[1] > 0 AND %s", id, where)
+		in.words, in.filter = words, c.List
+		in.counts = fmt.Sprintf("SELECT x.q, (SELECT count(*) FROM (SELECT FROM bench_tsrank.ranked_%d w JOIN gear_search.doc_%d d ON d.id = w.doc WHERE w.words @@ x.q::tsquery AND %s LIMIT $%d::bigint) y) FROM unnest($%d::text[]) x (q)",
+			id, id, where, len(c.List)+1, len(c.List)+2)
+	}
 	return in
+}
+
+func (in *input) finders(ctx context.Context, db *pgxpool.Pool) (string, error) {
+	var seen int
+	if err := db.QueryRow(ctx, in.seen, in.filter...).Scan(&seen); err != nil {
+		return "", err
+	}
+	most := max(seen/5, 1000)
+	if seen <= most {
+		return strings.Join(in.words, " | "), nil
+	}
+	rows, err := db.Query(ctx, in.counts, append(slices.Clone(in.filter), most+1, in.words)...)
+	if err != nil {
+		return "", err
+	}
+	var rare []string
+	var word string
+	var n int
+	_, err = pgx.ForEachRow(rows, []any{&word, &n}, func() error {
+		if n > 0 && n <= most {
+			rare = append(rare, word)
+		}
+		return nil
+	})
+	if len(rare) == 0 {
+		rare = in.words
+	}
+	return strings.Join(rare, " | "), err
 }
 
 func Run(v any) any {
@@ -150,7 +193,15 @@ func Run(v any) any {
 	if in.none {
 		return out
 	}
-	rows, err := store.Open().Owner.Query(context.Background(), in.sql, in.args...)
+	ctx, db, args := context.Background(), store.Open().Owner, in.args
+	if in.words != nil {
+		q, err := in.finders(ctx, db)
+		if err != nil {
+			return err
+		}
+		args = append([]any{q}, args[1:]...)
+	}
+	rows, err := db.Query(ctx, in.sql, args...)
 	if err != nil {
 		return err
 	}
