@@ -35,7 +35,7 @@ type phrase struct {
 
 type parsed struct {
 	words []word
-	// characters are those of the pairs among the words, each in every way to write it.
+	// characters are those of the text that are compared by pairs, each in every way to write it.
 	characters [][]string
 	phrases    []phrase
 	exclude    []phrase
@@ -81,11 +81,10 @@ func (v *variants) of(i int) []string {
 	return out
 }
 
-// characters leaves out a run of one character, which is a word of the query by itself.
 func (v *variants) characters() [][]string {
 	var out [][]string
 	for i, t := range v.tokens {
-		if !t.pairs || (t.alone && (i == 0 || !v.tokens[i-1].pairs || v.tokens[i-1].alone)) {
+		if !t.pairs {
 			continue
 		}
 		var ways []string
@@ -140,6 +139,9 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 		if t.script == "Latn" && slices.Contains(languages, "de") {
 			w.terms = append(w.terms, a.umlauts(t)...)
 		}
+		if t.alone {
+			w.prefixes = w.terms
+		}
 		if i == len(v.tokens)-1 && q.Prefix.Value && !t.pairs {
 			w.prefixes = append(w.prefixes, cut(a.plain(t.text), 255))
 			w.others = append(w.others, beginnings(a.plain(t.text))...)
@@ -165,7 +167,11 @@ func (a *analyzer) parse(ctx context.Context, q *gen.TextQuery) (*parsed, error)
 			return nil, err
 		}
 		for i := range v.tokens {
-			add(word{terms: v.of(i), phraseOnly: true, single: v.tokens[i].alone})
+			w := word{terms: v.of(i), phraseOnly: true, single: v.tokens[i].alone}
+			if w.single {
+				w.prefixes = w.terms
+			}
+			add(w)
 		}
 	}
 	out.exclude, err = a.phrases(ctx, q.Exclude, languages)

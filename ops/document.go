@@ -166,17 +166,13 @@ func (g *generation) row(ctx context.Context, a *analyzer, d *gen.Document) (*ro
 		if !ok {
 			continue
 		}
-		ts := tokens(t.Text)
-		terms, err := a.terms(ctx, ts, string(d.Language.Value))
+		terms, err := a.terms(ctx, tokens(t.Text), string(d.Language.Value))
 		if err != nil {
 			return nil, err
 		}
 		occurrences := map[string]int32{}
-		for k, term := range terms {
+		for _, term := range terms {
 			occurrences[term]++
-			if c, ok := character(ts[k], term); ok && c != term {
-				occurrences[c]++
-			}
 		}
 		r.words = lexemes(r.words, i, occurrences)
 		r.lens[i], r.terms[i] = int32(len(terms)), inOrder(terms)

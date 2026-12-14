@@ -252,14 +252,14 @@ func text(docs []*document, s *search) []scored {
 			for _, d := range visible {
 				for _, f := range s.fields {
 					// Each way to write a word is counted for itself; a beginning or a word with a typo counts once.
-					if others || w.prefixes != nil {
+					if others || w.single || w.prefixes != nil {
 						if slices.ContainsFunc(d.field(f).terms, func(t term) bool { return w.is(t.name, others) }) {
 							counts[d] += weight(f)
 						}
 						continue
 					}
 					for _, way := range w.terms {
-						if k := occurrences(d.field(f), func(t string) bool { return t == way || (w.single && strings.HasPrefix(t, way)) }); k > 0 {
+						if k := occurrences(d.field(f), func(t string) bool { return t == way }); k > 0 {
 							counts[d] += weight(f) * steps(k)
 						}
 					}
@@ -272,22 +272,6 @@ func text(docs []*document, s *search) []scored {
 			matched[d]++
 		}
 	}
-	for _, c := range s.characters {
-		counts := map[*document]float64{}
-		for d := range matched {
-			for _, f := range s.fields {
-				for _, way := range c {
-					if k := occurrences(d.field(f), func(t string) bool { return strings.HasPrefix(t, way) }); k > 0 && d.field(f).pairs {
-						counts[d] += weight(f) * steps(k)
-					}
-				}
-			}
-		}
-		rare := math.Log(1 + (float64(len(matched)-len(counts))+0.5)/(float64(len(counts))+0.5))
-		for d, tf := range counts {
-			score[d] += rare * tf * 2.2 / (tf + 1.2*(0.25+0.75*length[d]/mean))
-		}
-	}
 	var out []scored
 	for d, x := range score {
 		if s.every && matched[d] < len(s.words) {
@@ -298,6 +282,27 @@ func text(docs []*document, s *search) []scored {
 			continue
 		}
 		out = append(out, scored{d, rounded(x, 1e6)})
+	}
+	// The characters of pairs, among the documents found: there are never more than the 1000 of the contract here.
+	for _, c := range s.characters {
+		counts := map[*document]float64{}
+		for _, h := range out {
+			for _, f := range s.fields {
+				for _, way := range c {
+					if k := occurrences(h.doc.field(f), func(t string) bool { return strings.HasPrefix(t, way) }); k > 0 && h.doc.field(f).pairs {
+						counts[h.doc] += weight(f) * steps(k)
+					}
+				}
+			}
+		}
+		rare := math.Log(1 + (float64(len(out)-len(counts))+0.5)/(float64(len(counts))+0.5))
+		for i, h := range out {
+			tf := counts[h.doc]
+			out[i].score += rare * tf * 2.2 / (tf + 1.2*(0.25+0.75*length[h.doc]/mean))
+		}
+	}
+	for i := range out {
+		out[i].score = rounded(out[i].score, 1e6)
 	}
 	slices.SortFunc(out, func(a, b scored) int { return cmp.Or(cmp.Compare(b.score, a.score), cmp.Compare(a.doc.key, b.doc.key)) })
 	return out

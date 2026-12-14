@@ -390,8 +390,8 @@ func TestDeletingAPersonLeavesNothingBehind(t *testing.T) {
 		t.Errorf("deleted %d documents, want 2", d.Deleted)
 	}
 	all := tables(t, db.OwnerURL)
-	if len(all) != 10 {
-		t.Errorf("%d tables, want the two of the indexes and four of each of the two generations", len(all))
+	if len(all) != 12 {
+		t.Errorf("%d tables, want the two of the indexes and five of each of the two generations", len(all))
 	}
 	for name, rows := range all {
 		if low := strings.ToLower(rows); strings.Contains(low, "xwin") || strings.Contains(low, "qotter") {

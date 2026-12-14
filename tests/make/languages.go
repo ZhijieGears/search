@@ -122,8 +122,8 @@ func unspaced(s *suite) {
 		}
 		return out
 	}
-	add("zh: one character", object{"text": "茶"}, search{words: []asked{{terms: []string{"茶"}, single: true}}})
-	add("zh: one character among others", object{"text": "和 银行"}, search{words: append([]asked{{terms: []string{"和"}, single: true}}, pair("银行")...), characters: single("银", "行")})
+	add("zh: one character", object{"text": "茶"}, search{words: []asked{{terms: []string{"茶"}, single: true}}, characters: single("茶")})
+	add("zh: one character among others", object{"text": "和 银行"}, search{words: append([]asked{{terms: []string{"和"}, single: true}}, pair("银行")...), characters: single("和", "银", "行")})
 	add("zh: part of a word", object{"text": "共和"}, search{words: pair("共和"), characters: single("共", "和")})
 	add("zh: traditional finds simplified", object{"text": "銀行"}, search{words: pair("银行|銀行"), characters: single("银|銀", "行")})
 	add("zh: simplified finds traditional", object{"text": "中华"}, search{words: pair("中华"), characters: single("中", "华")})

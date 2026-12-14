@@ -185,9 +185,9 @@ func (g *generation) insert(ctx context.Context, tx pgx.Tx, rows []*row) (map[st
 	}
 	b := &pgx.Batch{}
 	for _, r := range rows {
-		b.Queue(fmt.Sprintf(`INSERT INTO doc_%d (key, digest, has_vector, lens, words, tags, numbers, refs)
-			VALUES ($1, $2, $3, $4, array_to_tsvector($5::text[]), $6, $7::text[]::numeric[], $8) ON CONFLICT (key) DO NOTHING RETURNING id`, g.id),
-			r.key, r.digest, r.hasVector, r.lens, r.words, r.tags, r.numbers, r.refs).QueryRow(func(row pgx.Row) error {
+		b.Queue(fmt.Sprintf(`INSERT INTO doc_%d (key, digest, has_vector, lens, tags, numbers, refs)
+			VALUES ($1, $2, $3, $4, $5, $6::text[]::numeric[], $7) ON CONFLICT (key) DO NOTHING RETURNING id`, g.id),
+			r.key, r.digest, r.hasVector, r.lens, r.tags, r.numbers, r.refs).QueryRow(func(row pgx.Row) error {
 			var id int64
 			err := row.Scan(&id)
 			if errors.Is(err, pgx.ErrNoRows) {
@@ -225,8 +225,8 @@ func (g *generation) replace(ctx context.Context, tx pgx.Tx, rows []*row, ids ma
 		if r.vector == nil && !keeps {
 			lost = append(lost, id)
 		}
-		b.Queue(fmt.Sprintf(`UPDATE doc_%d SET digest = $2, put_at = now(), has_vector = $3, lens = $4, words = array_to_tsvector($5::text[]), tags = $6, numbers = $7::text[]::numeric[], refs = $8
-			WHERE id = $1`, g.id), id, r.digest, r.vector != nil || keeps, r.lens, r.words, r.tags, r.numbers, r.refs)
+		b.Queue(fmt.Sprintf(`UPDATE doc_%d SET digest = $2, put_at = now(), has_vector = $3, lens = $4, tags = $5, numbers = $6::text[]::numeric[], refs = $7
+			WHERE id = $1`, g.id), id, r.digest, r.vector != nil || keeps, r.lens, r.tags, r.numbers, r.refs)
 	}
 	if err := tx.SendBatch(ctx, b).Close(); err != nil {
 		return err
@@ -234,7 +234,7 @@ func (g *generation) replace(ctx context.Context, tx pgx.Tx, rows []*row, ids ma
 	return g.dropVectors(ctx, tx, lost)
 }
 
-// clear removes the body and the completions of documents and gives the sources they had.
+// clear removes the words, the body and the completions of documents and gives the sources they had.
 func (g *generation) clear(ctx context.Context, tx pgx.Tx, ids []int64) (map[int64][]byte, error) {
 	rows, err := tx.Query(ctx, fmt.Sprintf("DELETE FROM body_%d WHERE doc = ANY($1) RETURNING doc, source", g.id), ids)
 	if err != nil {
@@ -250,18 +250,27 @@ func (g *generation) clear(ctx context.Context, tx pgx.Tx, ids []int64) (map[int
 	if err != nil {
 		return nil, err
 	}
-	_, err = tx.Exec(ctx, fmt.Sprintf("DELETE FROM completion_%d WHERE doc = ANY($1)", g.id), ids)
-	return out, err
+	for _, t := range []string{"word", "completion"} {
+		if _, err := tx.Exec(ctx, fmt.Sprintf("DELETE FROM %s_%d WHERE doc = ANY($1)", t, g.id), ids); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
 }
 
 func (g *generation) fill(ctx context.Context, tx pgx.Tx, rows []*row, ids map[string]int64) error {
 	var bodies, completions [][]any
+	words := &pgx.Batch{}
 	for _, r := range rows {
 		id := ids[r.key]
+		words.Queue(fmt.Sprintf("INSERT INTO word_%d (doc, words) VALUES ($1, array_to_tsvector($2::text[]))", g.id), id, r.words)
 		bodies = append(bodies, []any{id, r.source, r.terms})
 		for _, c := range r.completions {
 			completions = append(completions, []any{c.key, id, c.text, c.weight})
 		}
+	}
+	if err := tx.SendBatch(ctx, words).Close(); err != nil {
+		return err
 	}
 	for _, t := range []struct {
 		name    string

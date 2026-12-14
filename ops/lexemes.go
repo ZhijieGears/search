@@ -22,6 +22,18 @@ func lexeme(field int, term string, level int) string {
 	return s
 }
 
+// counted rounds a count down to one of counts.
+func counted(n int) float64 {
+	i := len(counts) - 1
+	for i >= 0 && int(counts[i]) > n {
+		i--
+	}
+	if i < 0 {
+		return 0
+	}
+	return float64(counts[i])
+}
+
 func lexemes(out []string, field int, occurrences map[string]int32) []string {
 	for term, n := range occurrences {
 		for level, count := range counts {
@@ -51,13 +63,13 @@ func (l *lookups) ask(w int, q string, add float64) {
 	l.w, l.q, l.add = append(l.w, int32(w)), append(l.q, q), append(l.add, add)
 }
 
-// count asks how often the terms occur in the fields; with has, only for documents that have it as well.
-func (l *lookups) count(w int, terms []string, fields []int, weights []float64, has string) {
+// count asks how often the terms occur in the fields.
+func (l *lookups) count(w int, terms []string, fields []int, weights []float64) {
 	for _, f := range fields {
 		for _, t := range terms {
 			before := int32(0)
 			for level, count := range counts {
-				l.ask(w, quoted(lexeme(f, t, level))+has, float64(count-before)*weights[f])
+				l.ask(w, quoted(lexeme(f, t, level)), float64(count-before)*weights[f])
 				before = count
 			}
 		}
