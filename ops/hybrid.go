@@ -102,7 +102,7 @@ func newCandidates(words []textHit, near []vectorHit) candidates {
 }
 
 // fill gives the candidates of one search what the other says of them. On the 799 English questions of MIRACL that
-// raised the recall of the first 100 from 0.83 to 0.88 (bench/results/2026-12-14-round2/fusion.txt); for the fusion by
+// raised the recall of the first 100 from 0.83 to 0.88 (bench/results/2026-12-14-relevance/fusion.txt); for the fusion by
 // rank it did nothing.
 func (c candidates) fill(ctx context.Context, tx pgx.Tx, g *generation, v gen.Vector, scores map[int64]float64) error {
 	var far []int64

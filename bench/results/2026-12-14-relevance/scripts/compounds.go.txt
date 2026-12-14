@@ -1,0 +1,46 @@
+package main
+// BM25 in memory over tokens: de (plain | split) and pre-tokenised files (pre <corpus> <queries> <qrels>)
+import ("bufio";"encoding/json";"fmt";"math";"os";"slices";"strings";"unicode"
+ "github.com/blevesearch/snowballstem";"github.com/blevesearch/snowballstem/german";"github.com/blevesearch/snowballstem/finnish"
+ "github.com/clipperhouse/uax29/v2/words";"golang.org/x/text/cases";"golang.org/x/text/unicode/norm")
+type doc struct{ Id, Title, Text string }
+func read[T any](p string, f func(T)) { h,err:=os.Open(p); if err!=nil{panic(err)}; defer h.Close(); s:=bufio.NewScanner(h); s.Buffer(nil,1<<24); for s.Scan(){ var v T; if e:=json.Unmarshal(s.Bytes(),&v);e!=nil{panic(e)}; f(v)} }
+var fold=cases.Fold(); var stemf func(*snowballstem.Env) bool
+func plain(s string) string { d:=norm.NFD.String(s); return strings.Map(func(r rune) rune { if unicode.Is(unicode.Mn,r) {return -1}; return r },d) }
+func stem(w string) string { e:=snowballstem.NewEnv(w); stemf(e); return plain(e.Current()) }
+func toks(t string) []string { var o []string; it:=words.FromString(fold.String(norm.NFKC.String(t))); for it.Next(){ w:=it.Value(); if strings.ContainsFunc(w,func(r rune)bool{return unicode.IsLetter(r)||unicode.IsNumber(r)}) {o=append(o,w)} }; return o }
+var freq=map[string]int{}; var memo=map[string][]string{}
+var minPart, links = 4, []string{"","s","es","n","en","er"}
+// Koehn and Knight 2003: the split whose parts have the greatest geometric mean of their frequencies
+func split(w string) []string { if v,ok:=memo[w];ok{return v}; r:=[]rune(w); best:=float64(freq[w]); var out []string
+ if len(r)>=2*minPart { for i:=minPart;i<=len(r)-minPart;i++ { b:=freq[string(r[i:])]; if b<3 {continue}; for _,l:=range links { a:=string(r[:i]); if !strings.HasSuffix(a,l){continue}; a=strings.TrimSuffix(a,l); if len([]rune(a))<minPart {continue}; fa:=freq[a]; if fa<3{continue}; g:=math.Sqrt(float64(fa)*float64(b)); if g>best { best=g; out=[]string{a,string(r[i:])} } } } }
+ if out!=nil { var o []string; for _,p:=range out { if s:=split(p); s!=nil { o=append(o,s...) } else { o=append(o,p) } }; out=o }
+ memo[w]=out; return out }
+type post struct{ d int32; tf uint16 }
+func eval(name, corpus, queries, qrels string, an func(string) []string) {
+ idx:=map[string][]post{}; var ids []string; var lens []float64; total:=0.0
+ read(corpus,func(d doc){ t:=d.Text; if d.Title!="" {t=d.Title+"\n"+t}; ts:=an(t); n:=int32(len(ids)); ids=append(ids,d.Id); lens=append(lens,float64(len(ts))); total+=float64(len(ts)); m:=map[string]uint16{}; for _,t:=range ts{m[t]++}; for t,f:=range m{ if _,ok:=idx[t];!ok{t=strings.Clone(t)}; idx[t]=append(idx[t],post{n,f}) } })
+ avg:=total/float64(len(ids)); N:=float64(len(ids)); rel:=map[string]map[string]bool{}
+ read(qrels,func(q map[string]any){ if q["score"].(float64)>0 { a:=q["query-id"].(string); if rel[a]==nil{rel[a]=map[string]bool{}}; rel[a][q["corpus-id"].(string)]=true } })
+ var nds []float64; rc:=0.0
+ read(queries,func(q doc){ if len(rel[q.Id])==0 {return}; s:=map[int32]float64{}; seen:=map[string]bool{}
+  for _,t:=range an(q.Text) { if seen[t]{continue}; seen[t]=true; ps:=idx[t]; df:=float64(len(ps)); idf:=math.Log(1+(N-df+.5)/(df+.5)); for _,p:=range ps { tf:=float64(p.tf); s[p.d]+=idf*tf*2.2/(tf+1.2*(.25+.75*lens[p.d]/avg)) } }
+  ds:=make([]int32,0,len(s)); for d:=range s{ds=append(ds,d)}; slices.SortFunc(ds,func(a,b int32)int{ if s[a]>s[b]{return -1}; if s[a]<s[b]{return 1}; return int(a-b)})
+  dcg,hit:=0.0,0.0; for i,d:=range ds { if i>=100{break}; if rel[q.Id][ids[d]] { hit++; if i<10 {dcg+=1/math.Log2(float64(i)+2)} } }
+  id:=0.0; for i:=0;i<10&&i<len(rel[q.Id]);i++{id+=1/math.Log2(float64(i)+2)}; nds=append(nds,dcg/id); rc+=hit/float64(len(rel[q.Id])) })
+ m,v:=0.0,0.0; for _,x:=range nds{m+=x}; m/=float64(len(nds)); for _,x:=range nds{v+=(x-m)*(x-m)}
+ fmt.Printf("%-28s nDCG@10 %.4f (se %.4f) R@100 %.4f\n",name,m,math.Sqrt(v)/float64(len(nds)),rc/float64(len(nds)))
+ f,_:=os.Create("nd."+strings.ReplaceAll(name," ","_")); for _,x:=range nds{fmt.Fprintln(f,x)}; f.Close()
+}
+func main(){ D:=os.Getenv("HOME")+"/.cache/gears/relevance/miracl/"
+ if os.Args[1]=="pre" { sp:=func(bi bool) func(string) []string { return func(t string) []string { w:=strings.Fields(t); if !bi {return w}; return w } }
+  eval(os.Args[2],os.Args[3],os.Args[4],os.Args[5],sp(false)); return }
+ l:=os.Args[1]; stemf=german.Stem; if l=="fi" {stemf=finnish.Stem; links=[]string{"","n"}}
+ read(D+l+"-corpus.jsonl",func(d doc){ for _,w:=range toks(d.Title+"\n"+d.Text) { freq[strings.Clone(w)]++ } })
+ base:=func(t string) []string { o:=toks(t); for i,w:=range o {o[i]=stem(w)}; return o }
+ both:=func(t string) []string { var o []string; for _,w:=range toks(t) { o=append(o,stem(w)); for _,p:=range split(w) { o=append(o,stem(p)) } }; return o }
+ for _,w:=range []string{"bundestagswahl","donaudampfschifffahrt","krankenhaus","mittelalter","jalkapallojoukkue"} { fmt.Println(w,split(w)) }
+ eval(l+" stems",D+l+"-corpus.jsonl",D+l+"-queries.jsonl",D+l+"-qrels.jsonl",base)
+ eval(l+" stems and parts",D+l+"-corpus.jsonl",D+l+"-queries.jsonl",D+l+"-qrels.jsonl",both)
+ eval(l+" parts only in the query",D+l+"-corpus.jsonl",D+l+"-queries.jsonl",D+l+"-qrels.jsonl",func(t string) []string { if len(t)>400 {return base(t)}; return both(t) })
+}

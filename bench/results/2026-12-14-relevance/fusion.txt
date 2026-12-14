@@ -1,0 +1,26 @@
+# Ways to put the two searches together, on the 799 English questions of MIRACL over 178,768 passages: BM25 of stems in memory, vectors of minishlab/potion-base-8M (256 dimensions), 100 candidates each. fill: what one search found gets its score from the other too. minmax: between the least and the greatest of the candidates. theory: between the theoretical minimum (0, cosine -1) and the greatest. tuned: the weight of the text chosen on one half of the questions and used on the other. se: standard error, of the differences paired by question. Made by scripts/fusion.py.
+en 178768 799
+text only                          nDCG@10 0.2989 (se 0.0113) R@100 0.8527
+vectors only                       nDCG@10 0.2133 (se 0.0094) R@100 0.8112
+rrf, equal weights                 nDCG@10 0.3130 (se 0.0107) R@100 0.8600
+rrf, tuned on the other half [0.8, 0.75] nDCG@10 0.3262 (se 0.0112) R@100 0.8527
+rrf fill, equal weights            nDCG@10 0.3125 (se 0.0108) R@100 0.8703
+rrf fill, tuned on the other half [0.8, 0.7] nDCG@10 0.3205 (se 0.0112) R@100 0.8717
+    minus rrf (equal) -0.0006 se 0.0009
+    minus rrf (tuned) -0.0057 se 0.0017
+minmax, equal weights              nDCG@10 0.3188 (se 0.0110) R@100 0.8585
+minmax, tuned on the other half [0.65, 0.55] nDCG@10 0.3233 (se 0.0112) R@100 0.8569
+    minus rrf (equal) +0.0058 se 0.0037
+    minus rrf (tuned) -0.0029 se 0.0036
+minmax fill, equal weights         nDCG@10 0.3228 (se 0.0110) R@100 0.8924
+minmax fill, tuned on the other half [0.75, 0.7] nDCG@10 0.3303 (se 0.0112) R@100 0.8820
+    minus rrf (equal) +0.0098 se 0.0034
+    minus rrf (tuned) +0.0040 se 0.0032
+theory, equal weights              nDCG@10 0.3301 (se 0.0112) R@100 0.8261
+theory, tuned on the other half [0.65, 0.75] nDCG@10 0.3317 (se 0.0114) R@100 0.8527
+    minus rrf (equal) +0.0171 se 0.0045
+    minus rrf (tuned) +0.0055 se 0.0032
+theory fill, equal weights         nDCG@10 0.3286 (se 0.0112) R@100 0.8810
+theory fill, tuned on the other half [0.55, 0.45] nDCG@10 0.3275 (se 0.0112) R@100 0.8823
+    minus rrf (equal) +0.0155 se 0.0049
+    minus rrf (tuned) +0.0013 se 0.0033

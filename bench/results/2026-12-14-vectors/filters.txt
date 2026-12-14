@@ -1,0 +1,170 @@
+# The ten nearest of 200,000 halfvec(1024) in 500 groups with a common mean, under filters that have nothing to do with the question (a share of all) and under filters that hide what it is about. pgvector 1.0.0, PostgreSQL 18, container of 1 GB, shared_buffers 256 MB; 20 questions each, one at a time, power profile performance; recall against the comparison of all. bits n: the n nearest by binary_quantize kept in a table of its own (33 MB beside 521 MB), then compared by halfvec. graph: iterative scan in relaxed order. Made by scripts/vectors.go.txt.
+all                      exact              median    72.5 ms, 95%    81.6 ms 
+all                      bits 200           median    25.9 ms, 95%    28.8 ms recall 1.000 short 0
+all                      bits 1000          median    33.2 ms, 95%    39.7 ms recall 1.000 short 0
+all                      graph              median     8.1 ms, 95%    14.3 ms recall 1.000 short 0
+1/2                      exact              median   129.2 ms, 95%   133.8 ms 
+1/2                      bits 200           median    95.2 ms, 95%    98.8 ms recall 1.000 short 0
+1/2                      bits 1000          median    98.5 ms, 95%   103.3 ms recall 1.000 short 0
+1/2                      graph              median     5.3 ms, 95%     9.3 ms recall 1.000 short 0
+1/4                      exact              median    52.9 ms, 95%    55.3 ms 
+1/4                      bits 200           median    21.2 ms, 95%    24.1 ms recall 1.000 short 0
+1/4                      bits 1000          median    22.8 ms, 95%    24.9 ms recall 1.000 short 0
+1/4                      graph              median     4.4 ms, 95%     6.4 ms recall 1.000 short 0
+1/10                     exact              median    26.1 ms, 95%    28.1 ms 
+1/10                     bits 200           median    15.7 ms, 95%    17.1 ms recall 1.000 short 0
+1/10                     bits 1000          median    16.1 ms, 95%    17.9 ms recall 1.000 short 0
+1/10                     graph              median     5.3 ms, 95%     8.6 ms recall 1.000 short 0
+1/20                     exact              median    16.4 ms, 95%    19.4 ms 
+1/20                     bits 200           median    14.2 ms, 95%    15.7 ms recall 1.000 short 0
+1/20                     bits 1000          median    13.8 ms, 95%    14.9 ms recall 1.000 short 0
+1/20                     graph              median     7.2 ms, 95%    10.7 ms recall 1.000 short 0
+9 of 10 areas, not his   exact              median   142.4 ms, 95%   148.1 ms 
+9 of 10 areas, not his   bits 200           median    30.1 ms, 95%    33.0 ms recall 0.940 short 0
+9 of 10 areas, not his   bits 1000          median    34.2 ms, 95%    36.4 ms recall 0.995 short 0
+9 of 10 areas, not his   graph              median    17.8 ms, 95%    24.8 ms recall 0.630 short 0
+3 areas, not his         exact              median    53.3 ms, 95%    58.4 ms 
+3 areas, not his         bits 200           median    23.6 ms, 95%    26.6 ms recall 0.975 short 0
+3 areas, not his         bits 1000          median    26.3 ms, 95%    30.8 ms recall 1.000 short 0
+3 areas, not his         graph              median    30.1 ms, 95%    35.6 ms recall 0.580 short 0
+1 area, not his          exact              median    44.6 ms, 95%    48.9 ms 
+1 area, not his          bits 200           median    16.2 ms, 95%    17.2 ms recall 0.985 short 0
+1 area, not his          bits 1000          median    18.4 ms, 95%    19.8 ms recall 1.000 short 0
+1 area, not his          graph              median    39.7 ms, 95%    97.5 ms recall 0.590 short 0
+his nearest 2000 hidden  exact              median   274.9 ms, 95%   305.6 ms 
+his nearest 2000 hidden  bits 200           median    30.8 ms, 95%    33.7 ms recall 0.170 short 0
+his nearest 2000 hidden  bits 1000          median    35.7 ms, 95%    38.4 ms recall 0.490 short 0
+his nearest 2000 hidden  graph              median   114.3 ms, 95%   134.4 ms recall 0.630 short 0
+# Other depths of the graph
+all                      graph ef 400 read 20 median     5.0 ms, 95%     9.1 ms recall 1.000 short 0
+all                      graph ef 1000 read 20 median    53.8 ms, 95%    59.6 ms recall 1.000 short 0
+all                      graph ef 100 read 200 median     6.6 ms, 95%     9.9 ms recall 1.000 short 0
+all                      graph ef 400 read 400 median     5.2 ms, 95%     8.5 ms recall 1.000 short 0
+all                      graph ef 1000 read 1000 median    52.4 ms, 95%    59.9 ms recall 1.000 short 0
+1/2                      graph ef 400 read 20 median     6.8 ms, 95%    10.6 ms recall 1.000 short 0
+1/2                      graph ef 1000 read 20 median    56.5 ms, 95%    63.8 ms recall 1.000 short 0
+1/2                      graph ef 100 read 200 median     7.2 ms, 95%    11.0 ms recall 1.000 short 0
+1/2                      graph ef 400 read 400 median     6.1 ms, 95%     9.2 ms recall 1.000 short 0
+1/2                      graph ef 1000 read 1000 median    54.6 ms, 95%    62.7 ms recall 1.000 short 0
+1/4                      graph ef 400 read 20 median     6.9 ms, 95%     9.6 ms recall 1.000 short 0
+1/4                      graph ef 1000 read 20 median    57.9 ms, 95%    64.2 ms recall 1.000 short 0
+1/4                      graph ef 100 read 200 median     8.9 ms, 95%    13.2 ms recall 1.000 short 0
+1/4                      graph ef 400 read 400 median     5.6 ms, 95%     8.4 ms recall 1.000 short 0
+1/4                      graph ef 1000 read 1000 median    55.8 ms, 95%    65.2 ms recall 1.000 short 0
+1/10                     graph ef 400 read 20 median     8.9 ms, 95%    13.1 ms recall 1.000 short 0
+1/10                     graph ef 1000 read 20 median    64.3 ms, 95%    73.2 ms recall 1.000 short 0
+1/10                     graph ef 100 read 200 median    12.1 ms, 95%    21.1 ms recall 1.000 short 0
+1/10                     graph ef 400 read 400 median     5.5 ms, 95%     9.8 ms recall 1.000 short 0
+1/10                     graph ef 1000 read 1000 median    58.5 ms, 95%    70.8 ms recall 1.000 short 0
+1/20                     graph ef 400 read 20 median     8.9 ms, 95%    11.6 ms recall 1.000 short 0
+1/20                     graph ef 1000 read 20 median    63.2 ms, 95%    76.8 ms recall 1.000 short 0
+1/20                     graph ef 100 read 200 median    16.6 ms, 95%    28.5 ms recall 1.000 short 0
+1/20                     graph ef 400 read 400 median     5.8 ms, 95%    10.1 ms recall 1.000 short 0
+1/20                     graph ef 1000 read 1000 median    64.2 ms, 95%    75.7 ms recall 1.000 short 0
+9 of 10 areas, not his   graph ef 400 read 20 median    47.2 ms, 95%    53.8 ms recall 0.740 short 0
+9 of 10 areas, not his   graph ef 1000 read 20 median    70.7 ms, 95%    76.1 ms recall 0.940 short 0
+9 of 10 areas, not his   graph ef 100 read 200 median    27.7 ms, 95%    34.9 ms recall 0.630 short 0
+9 of 10 areas, not his   graph ef 400 read 400 median    51.4 ms, 95%    58.9 ms recall 0.740 short 0
+9 of 10 areas, not his   graph ef 1000 read 1000 median    71.8 ms, 95%    81.9 ms recall 0.940 short 0
+3 areas, not his         graph ef 400 read 20 median    50.5 ms, 95%    56.1 ms recall 0.735 short 0
+3 areas, not his         graph ef 1000 read 20 median    70.9 ms, 95%    78.2 ms recall 0.895 short 0
+3 areas, not his         graph ef 100 read 200 median    30.0 ms, 95%    39.7 ms recall 0.580 short 0
+3 areas, not his         graph ef 400 read 400 median    53.9 ms, 95%    60.7 ms recall 0.735 short 0
+3 areas, not his         graph ef 1000 read 1000 median    71.7 ms, 95%    81.0 ms recall 0.895 short 0
+1 area, not his          graph ef 400 read 20 median    59.8 ms, 95%   135.9 ms recall 0.690 short 0
+1 area, not his          graph ef 1000 read 20 median    76.9 ms, 95%   145.9 ms recall 0.715 short 0
+1 area, not his          graph ef 100 read 200 median    50.3 ms, 95%   120.7 ms recall 0.590 short 0
+1 area, not his          graph ef 400 read 400 median    58.7 ms, 95%   138.0 ms recall 0.690 short 0
+1 area, not his          graph ef 1000 read 1000 median    77.9 ms, 95%   146.8 ms recall 0.715 short 0
+his nearest 2000 hidden  graph ef 400 read 20 median   126.4 ms, 95%   140.1 ms recall 0.675 short 0
+his nearest 2000 hidden  graph ef 1000 read 20 median   127.8 ms, 95%   140.9 ms recall 0.695 short 0
+his nearest 2000 hidden  graph ef 100 read 200 median   109.6 ms, 95%   124.4 ms recall 0.630 short 0
+his nearest 2000 hidden  graph ef 400 read 400 median   125.6 ms, 95%   139.1 ms recall 0.675 short 0
+his nearest 2000 hidden  graph ef 1000 read 1000 median   127.4 ms, 95%   141.3 ms recall 0.695 short 0
+# First reading of the same data, from a cold cache, with the bits taken from the vectors less their mean
+all                      exact              median   291.1 ms, 95%   306.2 ms 
+all                      bits 200           median    35.5 ms, 95%    38.8 ms recall 1.000 short 0
+all                      bits 1000          median    67.3 ms, 95%    71.7 ms recall 1.000 short 0
+all                      centred bits 200   median   534.8 ms, 95%   538.2 ms recall 1.000 short 0
+all                      centred bits 1000  median   580.2 ms, 95%   585.5 ms recall 1.000 short 0
+all                      graph              median     2.5 ms, 95%     4.8 ms recall 1.000 short 0
+1/2                      exact              median   404.6 ms, 95%   426.1 ms 
+1/2                      bits 200           median   100.4 ms, 95%   103.6 ms recall 1.000 short 0
+1/2                      bits 1000          median   129.0 ms, 95%   133.0 ms recall 1.000 short 0
+1/2                      centred bits 200   median   533.5 ms, 95%   539.0 ms recall 1.000 short 0
+1/2                      centred bits 1000  median   386.0 ms, 95%   391.0 ms recall 1.000 short 0
+1/2                      graph              median     3.4 ms, 95%     5.8 ms recall 1.000 short 0
+1/4                      exact              median   326.5 ms, 95%   378.0 ms 
+1/4                      bits 200           median    26.3 ms, 95%    27.6 ms recall 1.000 short 0
+1/4                      bits 1000          median    50.9 ms, 95%    53.2 ms recall 1.000 short 0
+1/4                      centred bits 200   median   151.1 ms, 95%   153.5 ms recall 1.000 short 0
+1/4                      centred bits 1000  median   165.5 ms, 95%   168.7 ms recall 1.000 short 0
+1/4                      graph              median     7.5 ms, 95%    10.4 ms recall 1.000 short 0
+1/10                     exact              median    26.0 ms, 95%    27.6 ms 
+1/10                     bits 200           median    16.0 ms, 95%    18.6 ms recall 1.000 short 0
+1/10                     bits 1000          median    16.6 ms, 95%    19.1 ms recall 1.000 short 0
+1/10                     centred bits 200   median    68.8 ms, 95%    71.7 ms recall 1.000 short 0
+1/10                     centred bits 1000  median    67.5 ms, 95%    72.2 ms recall 1.000 short 0
+1/10                     graph              median    12.0 ms, 95%    19.1 ms recall 1.000 short 0
+1/20                     exact              median    15.9 ms, 95%    17.4 ms 
+1/20                     bits 200           median    12.3 ms, 95%    13.1 ms recall 1.000 short 0
+1/20                     bits 1000          median    13.4 ms, 95%    15.4 ms recall 1.000 short 0
+1/20                     centred bits 200   median    41.4 ms, 95%    44.2 ms recall 1.000 short 0
+1/20                     centred bits 1000  median    41.2 ms, 95%    43.6 ms recall 1.000 short 0
+1/20                     graph              median    19.6 ms, 95%    29.9 ms recall 1.000 short 0
+9 of 10 areas, not his   exact              median   416.4 ms, 95%   443.1 ms 
+9 of 10 areas, not his   bits 200           median    35.2 ms, 95%    37.2 ms recall 0.940 short 0
+9 of 10 areas, not his   bits 1000          median    66.4 ms, 95%    69.3 ms recall 0.995 short 0
+9 of 10 areas, not his   centred bits 200   median   537.7 ms, 95%   541.7 ms recall 0.985 short 0
+9 of 10 areas, not his   centred bits 1000  median   580.6 ms, 95%   586.8 ms recall 1.000 short 0
+9 of 10 areas, not his   graph              median    30.2 ms, 95%    34.2 ms recall 0.630 short 0
+3 areas, not his         exact              median   339.1 ms, 95%   360.1 ms 
+3 areas, not his         bits 200           median    29.7 ms, 95%    32.1 ms recall 0.970 short 0
+3 areas, not his         bits 1000          median    56.3 ms, 95%    60.0 ms recall 1.000 short 0
+3 areas, not his         centred bits 200   median   180.0 ms, 95%   182.0 ms recall 0.985 short 0
+3 areas, not his         centred bits 1000  median   201.7 ms, 95%   208.6 ms recall 1.000 short 0
+3 areas, not his         graph              median    33.6 ms, 95%    42.4 ms recall 0.580 short 0
+1 area, not his          exact              median   323.2 ms, 95%   350.9 ms 
+1 area, not his          bits 200           median    22.9 ms, 95%    24.9 ms recall 0.985 short 0
+1 area, not his          bits 1000          median    51.1 ms, 95%    55.0 ms recall 1.000 short 0
+1 area, not his          centred bits 200   median    69.6 ms, 95%    72.5 ms recall 0.985 short 0
+1 area, not his          centred bits 1000  median    85.9 ms, 95%    92.9 ms recall 1.000 short 0
+1 area, not his          graph              median    57.0 ms, 95%   133.8 ms recall 0.590 short 0
+# The nearest 400 read whether they pass or not; with fewer than 30 that pass, all compared where less than half as many pass there as among all, else the graph walked on. The tags lay out of line in this table, so that counting them took 80 ms. short: less than 30
+all                      exact              median    78.1 ms, 95%    81.7 ms 
+all                      look first         median    17.7 ms, 95%    25.5 ms recall 1.000 short 0 map[first:23]
+1/2                      exact              median   130.5 ms, 95%   134.4 ms 
+1/2                      look first         median     6.6 ms, 95%    12.0 ms recall 1.000 short 0 map[first:23]
+1/4                      exact              median    51.7 ms, 95%    54.8 ms 
+1/4                      look first         median     6.5 ms, 95%    11.4 ms recall 1.000 short 0 map[first:23]
+1/10                     exact              median    25.1 ms, 95%    27.0 ms 
+1/10                     look first         median     7.7 ms, 95%     9.4 ms recall 1.000 short 1 map[first:22 walk:1]
+1/20                     exact              median    16.4 ms, 95%    17.2 ms 
+1/20                     look first         median    87.6 ms, 95%    91.7 ms recall 1.000 short 20 map[walk:23]
+9 of 10 areas, not his   exact              median   142.9 ms, 95%   146.7 ms 
+9 of 10 areas, not his   look first         median   232.6 ms, 95%   240.5 ms recall 0.970 short 19 map[exact:22 first:1]
+3 areas, not his         exact              median    54.7 ms, 95%    58.4 ms 
+3 areas, not his         look first         median   145.9 ms, 95%   149.6 ms recall 1.000 short 20 map[exact:23]
+1 area, not his          exact              median    40.9 ms, 95%    43.8 ms 
+1 area, not his          look first         median   128.5 ms, 95%   132.0 ms recall 0.995 short 20 map[exact:22 walk:1]
+his nearest 2000 hidden  exact              median   358.3 ms, 95%  2294.5 ms 
+his nearest 2000 hidden  look first         median   530.9 ms, 95%  1958.8 ms recall 1.000 short 20 map[exact:23]
+# The same question without a database: recall of the bits with the nearest 2000 hidden, on 120,000 English passages of MIRACL by potion-base-8M and on 60,000 made vectors (scripts/bits.py)
+potion-base-8M on MIRACL en dims 256 the nearest 0 hidden: {200: 0.98, 1000: 0.995, 4000: 0.999}
+potion-base-8M on MIRACL en dims 256 the nearest 2000 hidden: {200: 0.049, 1000: 0.156, 4000: 0.371}
+made, 64 latent dims 256 the nearest 0 hidden: {200: 0.983, 1000: 1.0, 4000: 1.0}
+made, 64 latent dims 256 the nearest 2000 hidden: {200: 0.085, 1000: 0.352, 4000: 0.717}
+made, 200 latent dims 256 the nearest 0 hidden: {200: 0.997, 1000: 1.0, 4000: 1.0}
+made, 200 latent dims 256 the nearest 2000 hidden: {200: 0.067, 1000: 0.202, 4000: 0.542}
+made, 64 latent dims 512 the nearest 0 hidden: {200: 1.0, 1000: 1.0, 4000: 1.0}
+made, 64 latent dims 512 the nearest 2000 hidden: {200: 0.15, 1000: 0.453, 4000: 0.833}
+made, 200 latent dims 512 the nearest 0 hidden: {200: 1.0, 1000: 1.0, 4000: 1.0}
+made, 200 latent dims 512 the nearest 2000 hidden: {200: 0.092, 1000: 0.285, 4000: 0.65}
+made, 64 latent dims 1024 the nearest 0 hidden: {200: 1.0, 1000: 1.0, 4000: 1.0}
+made, 64 latent dims 1024 the nearest 2000 hidden: {200: 0.203, 1000: 0.578, 4000: 0.942}
+made, 200 latent dims 1024 the nearest 0 hidden: {200: 1.0, 1000: 1.0, 4000: 1.0}
+made, 200 latent dims 1024 the nearest 2000 hidden: {200: 0.115, 1000: 0.358, 4000: 0.775}
+made, 64 latent dims 2048 the nearest 0 hidden: {200: 1.0, 1000: 1.0, 4000: 1.0}
+made, 64 latent dims 2048 the nearest 2000 hidden: {200: 0.24, 1000: 0.705, 4000: 0.993}
+made, 200 latent dims 2048 the nearest 0 hidden: {200: 1.0, 1000: 1.0, 4000: 1.0}
+made, 200 latent dims 2048 the nearest 2000 hidden: {200: 0.16, 1000: 0.473, 4000: 0.882}

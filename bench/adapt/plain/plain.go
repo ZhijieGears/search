@@ -55,7 +55,7 @@ func Candidate(schema, table, script string, index bool) (func(c map[string]any)
 		in.sql = statement("("+far+") + 0", limit)
 		if index {
 			b := &adapt.Args{}
-			in.many = fmt.Sprintf("SELECT count(*) > 10000 FROM (SELECT FROM gear_search.doc_%d d WHERE d.has_vector AND %s LIMIT 10001) x", id, adapt.Where(b, &r.Filter))
+			in.many = fmt.Sprintf("SELECT count(*) > 20000 FROM (SELECT FROM gear_search.doc_%d d WHERE d.has_vector AND %s LIMIT 20001) x", id, adapt.Where(b, &r.Filter))
 			in.manyArgs, in.exact = b.List, in.sql
 			// Twice as many for the loose order of pgvector 1.0.0; half of the 20 lists.
 			in.sql = statement(far, 2*limit)

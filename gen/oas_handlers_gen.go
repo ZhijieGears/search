@@ -1974,9 +1974,9 @@ func (s *Server) handleSearchTextRequest(args [0]string, argsEscaped bool, w htt
 
 // handleSearchVectorsRequest handles searchVectors operation.
 //
-// Approximate with an HNSW graph when the index is large and the filter lets much of it through, exact
-// otherwise; exact says which it was. It never answers fewer hits than asked for while the filter lets
-// more documents with a vector through.
+// Approximate with an HNSW graph when the index is large and the filter lets much of it through
+// without hiding what lies nearest, exact otherwise; exact says which it was. It never answers fewer
+// hits than asked for while the filter lets more documents with a vector through.
 //
 // POST /search/vectors
 func (s *Server) handleSearchVectorsRequest(args [0]string, argsEscaped bool, w http.ResponseWriter, r *http.Request) {

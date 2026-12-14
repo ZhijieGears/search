@@ -419,58 +419,75 @@ func TestApproximateSearchUnderFilters(t *testing.T) {
 	g := gear(t, c)
 	g.store.ExactUpTo = 40
 	r := rand.New(rand.NewPCG(11, 12))
-	centers := make([][]float32, 20)
+	centers := make([][]float32, 5)
 	for i := range centers {
 		centers[i] = direction(r)
 	}
+	area := 0
 	near := func() []float32 {
 		v := direction(r)
-		for i, x := range centers[r.IntN(len(centers))] {
-			v[i] = v[i]*0.4 + x
+		area = r.IntN(len(centers))
+		for i, x := range centers[area] {
+			v[i] = v[i]*0.3 + x
 		}
 		return v
 	}
 	docs := make([]gen.Document, 5000)
 	for i := range docs {
 		docs[i] = gen.Document{Key: gen.Key(fmt.Sprintf("%04d", i)), Vector: gen.NewOptVector(gen.Vector{Model: "m", Values: near()})}
+		values := []string{fmt.Sprintf("area %d", area)}
 		for _, share := range []int{2, 10, 50, 100} {
 			if r.IntN(share) == 0 {
-				if docs[i].Attributes == nil {
-					docs[i].Attributes = []gen.Attribute{{Field: "reader"}}
-				}
-				docs[i].Attributes[0].Values = append(docs[i].Attributes[0].Values, fmt.Sprintf("one in %d", share))
+				values = append(values, fmt.Sprintf("one in %d", share))
 			}
 		}
+		docs[i].Attributes = []gen.Attribute{{Field: "reader", Values: values}}
 	}
 	fill(t, g, "far", docs)
-	for _, share := range []int{1, 2, 10, 50, 100} {
-		f := gen.Filter{All: []gen.Filter{}}
-		if share > 1 {
-			f = gen.Filter{Field: gen.NewOptName("reader"), In: []string{fmt.Sprintf("one in %d", share)}}
-		}
+	in := func(values ...string) gen.Filter { return gen.Filter{Field: gen.NewOptName("reader"), In: values} }
+	one := func(share int) func() gen.Filter {
+		return func() gen.Filter { return in(fmt.Sprintf("one in %d", share)) }
+	}
+	for _, c := range []struct {
+		name   string
+		filter func() gen.Filter
+	}{
+		{"all", func() gen.Filter { return gen.Filter{All: []gen.Filter{}} }},
+		{"one in 2", one(2)}, {"one in 10", one(10)}, {"one in 50", one(50)}, {"one in 100", one(100)},
+		{"all but the area of the question", func() gen.Filter {
+			hidden := in(fmt.Sprintf("area %d", area))
+			return gen.Filter{Not: &hidden}
+		}},
+		{"one other area", func() gen.Filter { return in(fmt.Sprintf("area %d", (area+1)%len(centers))) }},
+	} {
 		hits, wanted, graph := 0, 0, 0
 		for range 40 {
-			req := &gen.SearchVectorsRequest{Index: "far", Vector: gen.Vector{Model: "m", Values: near()}, Filter: f, Limit: gen.NewOptInt(10)}
+			q := near()
+			req := &gen.SearchVectorsRequest{Index: "far", Vector: gen.Vector{Model: "m", Values: q}, Filter: c.filter(), Limit: gen.NewOptInt(10)}
 			got := must[*gen.VectorHits](t)(g.SearchVectors(ctx, req))
 			req.Exact = gen.NewOptBool(true)
 			want := must[*gen.VectorHits](t)(g.SearchVectors(ctx, req))
 			if len(got.Hits) != 10 || len(want.Hits) != 10 || !want.Exact {
-				t.Fatalf("one in %d: %d hits, and %d of the exact search", share, len(got.Hits), len(want.Hits))
+				t.Fatalf("%s: %d hits, and %d of the exact search", c.name, len(got.Hits), len(want.Hits))
 			}
 			if !got.Exact {
 				graph++
 			}
+			same := 0
 			for _, w := range want.Hits {
 				wanted++
 				if slices.ContainsFunc(got.Hits, func(h gen.VectorHit) bool { return h.Key == w.Key && math.Abs(h.Distance-w.Distance) < 1e-6 }) {
-					hits++
+					same++
 				}
+			}
+			if hits += same; got.Exact && same < 10 {
+				t.Errorf("%s: said to be exact, and %d of 10 are", c.name, same)
 			}
 		}
 		recall := float64(hits) / float64(wanted)
-		t.Logf("one in %d let through: recall %.3f, %d of 40 by the graph", share, recall, graph)
-		if recall < 0.95 || graph == 0 {
-			t.Errorf("one in %d let through: recall %.3f, %d of 40 by the graph", share, recall, graph)
+		t.Logf("%s: recall %.3f, %d of 40 by the graph", c.name, recall, graph)
+		if recall < 0.95 || (graph == 0 && strings.HasPrefix(c.name, "one in")) {
+			t.Errorf("%s: recall %.3f, %d of 40 by the graph", c.name, recall, graph)
 		}
 	}
 }

@@ -1,0 +1,56 @@
+package main
+
+// 200,000 x 1024 halfvec: load | ask
+import (
+	"context"; "fmt"; "math"; "math/rand/v2"; "os"; "slices"; "sort"; "strings"; "sync"; "time"
+	"github.com/jackc/pgx/v5"
+)
+const D, L, K, N = 1024, 64, 500, 200000
+var ctx = context.Background()
+var M [L][D]float32
+var mu [D]float32
+var cz [K][L]float32
+func init() { r:=rand.New(rand.NewPCG(1,1)); for i:=range M { for j:=range M[i] { M[i][j]=float32(r.NormFloat64())/8 } }; for j:=range mu { mu[j]=float32(r.NormFloat64())*0.6 }; for k:=range cz { for i:=range cz[k] { cz[k][i]=float32(r.NormFloat64()) } } }
+func vec(r *rand.Rand, k int) []float32 { v:=make([]float32,D); copy(v,mu[:]); for i:=0;i<L;i++ { z:=cz[k][i]+0.7*float32(r.NormFloat64()); for j:=range v { v[j]+=z*M[i][j] } }; for j:=range v { v[j]+=0.25*float32(r.NormFloat64()) }; return v }
+func must(err error) { if err!=nil { panic(err) } }
+func main() {
+	c,err:=pgx.Connect(ctx,os.Args[1]); must(err)
+	ex:=func(s string, a ...any) { _,err:=c.Exec(ctx,s,a...); if err!=nil { panic(fmt.Sprint(s[:min(80,len(s))],err)) } }
+	ex("set search_path=public; set jit=off; set work_mem='64MB'")
+	if os.Args[2]=="load" {
+		ex("drop table if exists d,v,b,g; create table d(id bigint primary key, key text collate \"C\", tags text[], wide text default repeat(' ',2100), words text default repeat('x',600)) with (toast_tuple_target=128); create table v(id bigint primary key, e halfvec(1024)) with (toast_tuple_target=8160)")
+		ex("create index on v using hnsw (e halfvec_cosine_ops)")
+		t:=time.Now(); var wg sync.WaitGroup
+		for w:=range 4 { wg.Go(func(){ c,err:=pgx.Connect(ctx,os.Args[1]); must(err); r:=rand.New(rand.NewPCG(7,uint64(w))); for i:=w;i<N;i+=4*500 { b:=&pgx.Batch{}; for x:=i;x<i+2000&&x<N;x+=4 { k:=r.IntN(K); tags:=[]string{fmt.Sprintf("a%d",k%10)}; for _,n:=range []int{2,4,10,20} { if r.IntN(n)==0 { tags=append(tags,fmt.Sprintf("r%d",n)) } }; b.Queue("insert into d(id,key,tags) values($1,$2,$3)",x,fmt.Sprint("k",x),tags); b.Queue("insert into v values($1,$2::real[]::halfvec(1024))",x,vec(r,k)) }; must(c.SendBatch(ctx,b).Close()) } }) }
+		wg.Wait(); fmt.Println("loaded",time.Since(t))
+		ex("create table b as select id, binary_quantize(e)::bit(1024) b from v"); ex("create table mu as select avg(e)::halfvec(1024) m from v where id%20=0"); ex("create table bc as select id, binary_quantize(e - m)::bit(1024) b from v, mu"); ex("create index on d using gin(tags)"); ex("vacuum analyze")
+		return
+	}
+	type f struct{ name string; where func(area int) string }
+	fs:=[]f{{"all",func(int)string{return "true"}},{"1/2",func(int)string{return "d.tags && '{r2}'"}},{"1/4",func(int)string{return "d.tags && '{r4}'"}},{"1/10",func(int)string{return "d.tags && '{r10}'"}},{"1/20",func(int)string{return "d.tags && '{r20}'"}},{"9 of 10 areas, not his",func(a int)string{return fmt.Sprintf("not d.tags && '{a%d}'",a)}},{"3 areas, not his",func(a int)string{return fmt.Sprintf("d.tags && '{a%d,a%d,a%d}'",(a+1)%10,(a+4)%10,(a+7)%10)}},{"1 area, not his",func(a int)string{return fmt.Sprintf("d.tags && '{a%d}'",(a+3)%10)}},{"his nearest 2000 hidden",func(int)string{return "(v.e <=> $1::real[]::halfvec(1024)) > HID"}}}
+	type way struct{ name string; set string; sql func(where string) string }
+	exact:=func(w string) string { return "select d.id from v join d using(id) where "+w+" order by (e <=> $1::real[]::halfvec(1024))+0, d.key limit 10" }
+	coarse:=func(tab, q string, n int) func(string) string { return func(w string) string { return fmt.Sprintf("with c as materialized (select %s.id from %s join d on d.id=%s.id where %s order by b <~> %s limit %d) select c.id from c join v on v.id=c.id order by (e <=> $1::real[]::halfvec(1024))+0 limit 10",tab,tab,tab,w,q,n) } }
+	plain:="binary_quantize($1::real[]::halfvec(1024))::bit(1024)"; cent:="binary_quantize($1::real[]::halfvec(1024) - (select m from mu))::bit(1024)"
+	gr:=func(read int) func(string) string { return func(w string) string { return fmt.Sprintf("select id from (select d.id, e <=> $1::real[]::halfvec(1024) x from v join d using(id) where %s order by x limit %d) y order by x limit 10",w,read) } }
+	graph:=func(w string) string { return "select id from (select d.id, e <=> $1::real[]::halfvec(1024) x from v join d using(id) where "+w+" order by x limit 20) y order by x limit 10" }
+	off:="set enable_seqscan=off; set enable_sort=off; set enable_hashjoin=off; set enable_mergejoin=off; set enable_bitmapscan=off; set hnsw.iterative_scan=relaxed_order; set hnsw.max_scan_tuples=200000; set hnsw.ef_search=100"
+	on:="set enable_seqscan=on; set enable_sort=on; set enable_hashjoin=on; set enable_mergejoin=on; set enable_bitmapscan=on"
+	ways:=[]way{{"exact",on,exact},{"bits 200",on,coarse("b",plain,200)},{"bits 1000",on,coarse("b",plain,1000)},{"centred bits 200",on,coarse("bc",cent,200)},{"centred bits 1000",on,coarse("bc",cent,1000)},{"graph",off,graph},{"look first",on,nil},{"graph ef 400 read 20",strings.Replace(off,"ef_search=100","ef_search=400",1),gr(20)},{"graph ef 1000 read 20",strings.Replace(off,"ef_search=100","ef_search=1000",1),gr(20)},{"graph ef 100 read 200",off,gr(200)},{"graph ef 400 read 400",strings.Replace(off,"ef_search=100","ef_search=400",1),gr(400)},{"graph ef 1000 read 1000",strings.Replace(off,"ef_search=100","ef_search=1000",1),gr(1000)}}
+	for _,x:=range fs { var truth [][]int64; for _,w:=range ways {
+		if hid:=strings.Contains(x.name,"hidden"); hid && strings.Contains(w.name,"bits") {w.sql=func(old func(string) string, n string) func(string) string { return func(wh string) string { return strings.Replace(old(wh),"join d on d.id","join v on v.id="+n+".id join d on d.id",1) } }(w.sql, map[bool]string{true:"bc",false:"b"}[strings.HasPrefix(w.name,"centred")])}
+		if len(os.Args)>3 && w.name!="exact" && !strings.Contains(strings.Join(os.Args[3:],","),w.name) {continue}
+		if w.set!="" {ex(w.set)}; r:=rand.New(rand.NewPCG(99,1)); var took []float64; hows:=map[string]int{}; hit,short:=0,0
+		for q:=range 23 { k:=r.IntN(K); v:=vec(r,k); wh:=x.where(k%10); if strings.Contains(wh,"HID") { var far float64; ex("set enable_indexscan=off; set enable_seqscan=on; set enable_sort=on"); must(c.QueryRow(ctx,"select max(x) from (select (e <=> $1::real[]::halfvec(1024))+0 x from v order by 1 limit 2000) y",pgx.QueryExecModeExec,v).Scan(&far)); ex("set enable_indexscan=on"); ex(w.set); wh=strings.Replace(wh,"HID",fmt.Sprint(far),1) }
+			t:=time.Now(); sqlf:=w.sql
+			if w.name=="look first" { how:="first"; ex(strings.Replace(strings.Replace(off,"ef_search=100","ef_search=400",1),"relaxed_order","off",1)); rows,err:=c.Query(ctx,"select d.id, e <=> $1::real[]::halfvec(1024) x, ("+wh+") p from v join d using(id) order by x limit 400",pgx.QueryExecModeExec,v); must(err); var id int64; var dd float64; var p bool; var ids []int64; seen:=0
+				_,err=pgx.ForEachRow(rows,[]any{&id,&dd,&p},func() error { seen++; if p {ids=append(ids,id)}; return nil }); must(err)
+				if len(ids)<30 { var n,all int; ex(on); must(c.QueryRow(ctx,"select count(*) filter (where "+wh+"), count(*) + 0*count($1::real[]) from d"+map[bool]string{true:" join v using(id)"}[strings.Contains(wh,"v.e")],pgx.QueryExecModeExec,v).Scan(&n,&all)); _=n
+					if float64(len(ids)) < float64(n)/float64(all)*float64(seen)/2 { how="exact"; sqlf=exact } else { how="walk"; ex(strings.Replace(off,"ef_search=100","ef_search=400",1)); sqlf=graph }
+				} else { if q>=3 { took=append(took,time.Since(t).Seconds()*1000); for _,i:=range truth[q] { if slices.Contains(ids[:10],i) {hit++} } }; hows[how]++; continue }; hows[how]++ }
+			rows,err:=c.Query(ctx,sqlf(wh),pgx.QueryExecModeExec,v); must(err); ids,err:=pgx.CollectRows(rows,pgx.RowTo[int64]); must(err); if q>=3 { took=append(took,time.Since(t).Seconds()*1000) }
+			if w.name=="exact" { truth=append(truth,ids) } else if q>=3 { for _,i:=range truth[q] { if slices.Contains(ids,i) {hit++} }; if len(ids)<30 {short++} } }
+		sort.Float64s(took); s:=""; if w.name!="exact" { s=fmt.Sprintf("recall %.3f short %d %v",float64(hit)/200,short,hows) }
+		fmt.Printf("%-24s %-18s median %7.1f ms, 95%% %7.1f ms %s\n",x.name,w.name,took[10],took[18],s) } }
+	_ = math.Pi
+}

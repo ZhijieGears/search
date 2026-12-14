@@ -1,0 +1,52 @@
+# Thai, 733 questions of MIRACL over 116,649 passages, BM25 in memory (k1 1.2, b 0.75). cluster2: pairs of grapheme clusters, as in the Gear. tcc: character clusters, one, two or three together. newmm: thai-nlp-go v0.27.0. thaibreak: thai-break v1.6.0. a+b: both in the index. a>b: a finds, b adds in the first 400 found, with their statistics; run: the words of thai-break in the question only, looked up in the text. se: standard error. Made by scripts/thai.go.txt.
+cluster2             nDCG@10 0.4703 (se 0.0139) R@100 0.8900 postings 22.8M rows/query 708540, of words in at most 1 in 25 11328
+tcc1                 nDCG@10 0.3814 (se 0.0140) R@100 0.8000 postings 10.6M rows/query 919777, of words in at most 1 in 25 3478
+tcc2                 nDCG@10 0.4520 (se 0.0141) R@100 0.8905 postings 17.7M rows/query 175715, of words in at most 1 in 25 11773
+tcc3                 nDCG@10 0.3927 (se 0.0139) R@100 0.8290 postings 18.5M rows/query 50975, of words in at most 1 in 25 9552
+newmm                nDCG@10 0.4592 (se 0.0141) R@100 0.8847 postings 7.9M rows/query 100898, of words in at most 1 in 25 6554
+thaibreak            nDCG@10 0.4828 (se 0.0137) R@100 0.9060 postings 7.9M rows/query 150684, of words in at most 1 in 25 5782
+newmm+cluster2       nDCG@10 0.4908 (se 0.0140) R@100 0.9099 postings 28.2M rows/query 783703, of words in at most 1 in 25 16324
+newmm+tcc2           nDCG@10 0.4729 (se 0.0141) R@100 0.8995 postings 22.9M rows/query 257196, of words in at most 1 in 25 15928
+thaibreak>cluster2   nDCG@10 0.4893 (se 0.0139) R@100 0.9031 postings 7.9M rows/query 150684, of words in at most 1 in 25 5782
+thaibreak+cluster2   nDCG@10 0.4883 (se 0.0137) R@100 0.9057 postings 28.2M rows/query 815811, of words in at most 1 in 25 16092
+cluster2>thaibreak   nDCG@10 0.4878 (se 0.0137) R@100 0.9108 postings 22.8M rows/query 708540, of words in at most 1 in 25 11328
+cluster2>cluster3    nDCG@10 0.4720 (se 0.0139) R@100 0.9036 postings 22.8M rows/query 708540, of words in at most 1 in 25 11328
+cluster2>newmm       nDCG@10 0.4892 (se 0.0138) R@100 0.9085 postings 22.8M rows/query 708540, of words in at most 1 in 25 11328
+cluster2>run         nDCG@10 0.4854 (se 0.0139) R@100 0.9075 postings 22.8M rows/query 708540, of words in at most 1 in 25 11328
+# The difference to cluster2, paired by question
+tcc2                 -0.0183 se 0.0072
+newmm                -0.0111 se 0.0094
+thaibreak            +0.0125 se 0.0088
+newmm+cluster2       +0.0205 se 0.0047
+thaibreak>cluster2   +0.0190 se 0.0070
+thaibreak+cluster2   +0.0180 se 0.0043
+cluster2>thaibreak   +0.0175 se 0.0037
+cluster2>newmm       +0.0188 se 0.0038
+cluster2>run         +0.0151 se 0.0034
+cluster2>cluster3    +0.0017 se 0.0047
+
+# Korean, 213 questions of MIRACL over 43,293 passages. Morphemes by garu 0.15.8 (scripts/garu.mjs, under Node.js 24 4.2 ms a passage); words found by pairs of syllables and by pairs and morphemes; the single syllables added in the first 400
+pairs  0.4096 0.8255
+pairs characters 0.4393 0.85
+both  0.477 0.8796
+both characters 0.4862 0.8963
+both with characters minus pairs with characters, paired by question: 0.04696521446084579 se 0.0101720406861904
+morphemes alone              nDCG@10 0.4471 (se 0.0264) R@100 0.8769
+# Without a dictionary: the words of the question without their particle, counted in the first 400 as beginnings of words or as words (scripts/korean.py)
+pairs                    nDCG@10 0.4096 R@100 0.8255 minus characters -0.0292 se 0.0084
+characters               nDCG@10 0.4388 R@100 0.8524 minus characters +0.0000 se 0.0000
+beginnings               nDCG@10 0.4333 R@100 0.8571 minus characters -0.0055 se 0.0090
+stems                    nDCG@10 0.4285 R@100 0.8595 minus characters -0.0103 se 0.0098
+characters+beginnings    nDCG@10 0.4476 R@100 0.8735 minus characters +0.0088 se 0.0070
+characters+stems         nDCG@10 0.4515 R@100 0.8746 minus characters +0.0127 se 0.0078
+
+# German, 305 questions of MIRACL over 71,277 passages: compounds split where the parts are more frequent in the corpus itself than the whole (Koehn and Knight 2003), links s, es, n, en, er (scripts/compounds.go.txt)
+bundestagswahl [bundestag wahl]
+donaudampfschifffahrt [donau dampf schiff fahrt]
+krankenhaus [kranken haus]
+mittelalter [mittel alter]
+jalkapallojoukkue []
+de stems                     nDCG@10 0.1705 (se 0.0140) R@100 0.6443
+de stems and parts           nDCG@10 0.1799 (se 0.0147) R@100 0.6881
+de parts only in the query   nDCG@10 0.1633 (se 0.0141) R@100 0.6508
+stems and parts minus stems, paired by question +0.0093 se 0.0073
